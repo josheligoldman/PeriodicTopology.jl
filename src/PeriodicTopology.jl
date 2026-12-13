@@ -1,0 +1,44 @@
+"""Canonical forms, transformations and embeddings of periodic graphs and complexes."""
+module PeriodicTopology
+
+using Graphs: nv, ne, vertices, edges, neighbors, degree, add_edge!, has_edge
+using LinearAlgebra: I, Diagonal, det
+using PeriodicGraphEmbeddings: PeriodicGraphEmbedding, Cell
+using PeriodicGraphEquilibriumPlacement: equilibrium
+using PeriodicGraphs: PeriodicGraph, PeriodicEdge, directedge, dimensionality,
+                      coordination_sequence, make_supercell
+using StaticArrays
+import PeriodicGraphs
+import PeriodicGraphEmbeddings
+
+export PeriodicGraph, PeriodicGraphEmbedding, make_supercell
+export PeriodicGraphTransformation, PeriodicGraphTransformation2D, PeriodicGraphTransformation3D
+export canonicalize, canonical_key, primitive_cell, equiv_mapping, isequiv
+export AbstractPeriodicComplex, PeriodicComplex, PeriodicComplex2D, PeriodicComplex3D
+export PeriodicCell, PeriodicIncidenceRelation, PeriodicAdjacencyRelation
+export PeriodicComplexEmbedding, PeriodicComplexEmbedding2D, PeriodicComplexEmbedding3D
+export PeriodicComplexTransformation
+export AbstractPeriodicGraphMode, IncidenceMode, AdjacencyMode, SubdivMode, FullMode
+export add_rank!, has_cell, add_cells!, add_cell!, add_incidence!, add_di_incidence!
+export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidence!
+export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
+export align_complexes, merge_complexes
+
+include("graphs/transformations.jl")
+include("graphs/lattices.jl")
+include("graphs/minimization.jl")
+include("graphs/candidates.jl")
+include("graphs/canonicalization.jl")
+include("graphs/equivalence.jl")
+
+include("complexes/types.jl")
+include("complexes/incidence.jl")
+include("complexes/adjacency.jl")
+include("complexes/transformations.jl")
+include("complexes/embeddings.jl")
+include("complexes/supercells.jl")
+include("complexes/graphs.jl")
+include("complexes/alignment.jl")
+include("complexes/merge.jl")
+
+end
