@@ -17,6 +17,10 @@ include("fixtures.jl")
     include("supercells.jl")
     include("canonicalization.jl")
     include("alignment.jl")
+    include("tiling_symmetry.jl")
+    include("tiling_rings.jl")
+    include("tiling_torus.jl")
+    include("tilings.jl")
 end
 
 @testset "Public dispatch" begin

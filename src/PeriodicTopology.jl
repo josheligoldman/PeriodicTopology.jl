@@ -1,4 +1,4 @@
-"""Canonical forms, transformations and embeddings of periodic graphs and complexes."""
+"""Periodic graphs, optimal strong-ring tilings and embedded complexes."""
 module PeriodicTopology
 
 using Graphs: nv, ne, vertices, edges, neighbors, degree, add_edge!, has_edge
@@ -23,6 +23,7 @@ export add_rank!, has_cell, add_cells!, add_cell!, add_incidence!, add_di_incide
 export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidence!
 export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
 export align_complexes, merge_complexes
+export natural_tiling, tiling_search, verify_tiling, TilingResult
 
 include("graphs/transformations.jl")
 include("graphs/lattices.jl")
@@ -40,5 +41,15 @@ include("complexes/supercells.jl")
 include("complexes/graphs.jl")
 include("complexes/alignment.jl")
 include("complexes/merge.jl")
+
+include("tilings/voltage.jl")
+include("tilings/symmetry.jl")
+include("tilings/rings.jl")
+include("tilings/faces.jl")
+include("tilings/rotations.jl")
+include("tilings/tiles.jl")
+include("tilings/torus.jl")
+include("tilings/search.jl")
+include("tilings/verify.jl")
 
 end

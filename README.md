@@ -1,8 +1,8 @@
 # PeriodicTopology.jl
 
 PeriodicTopology works with periodic graphs and ranked complexes. It finds
-canonical representatives, reduces supercells, and aligns an embedded
-complex with an extension of its vertex and edge skeleton.
+canonical representatives, reduces supercells, constructs optimal strong-ring
+tilings and aligns embedded complexes along a common skeleton.
 
 ## Start here
 
@@ -88,6 +88,59 @@ projections with rank labels. It ignores features and does not distinguish
 multiple adjacency paths that project to the same edge. For embeddings,
 `isequiv` checks the geometry of one canonical mapping. Symmetric graphs may
 admit other mappings with different geometric effects.
+
+## Construct an optimal strong-ring tiling
+
+```julia
+using PeriodicTopology
+
+g = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
+c = natural_tiling(g)
+@assert c.rank_sizes == Dict(1=>1, 2=>3, 3=>3, 4=>1)
+@assert PeriodicGraph(c, 1, 2, AdjacencyMode()) == g
+
+result = tiling_search(g)
+@assert result.status == :global_optimum
+@assert result.score == (F=3, C=1, L=12)
+@assert verify_tiling(g, result)
+```
+
+Despite the short name, `natural_tiling` implements **optimal strong-ring
+tiling**. It maximizes the number of tiles per primitive cell and breaks
+ties by minimizing the sum of the face lengths, counting each face once.
+It returns any optimum. Conventional natural tilings can differ.
+
+The input must have a connected, simple three-periodic lift and a faithful
+crystallographic automorphism group, with the supplied lattice acting by
+translations. The algorithm uses integer translations and graph incidence.
+It makes no claim about a spatial realization. A supercell is reduced first.
+The result has vertex, edge, face and tile ranks 1 through 4 in the primitive
+presentation. `result.graph` gives that skeleton and `result.supercell` gives
+the input lattice in primitive coordinates.
+
+Use `tiling_search` for the certificate, bounds, or a search that might have
+no solution. Both entry points accept the same optional limits.
+
+- `max_length=B` considers faces of length at most B. Strongness still holds
+  in the infinite lift. The search can certify global completeness before B.
+- `torus_limit=N` allows N proof rounds per candidate two-skeleton. Reaching
+  the limit leaves the decision open. Neither limit bounds wall time.
+- The default search has no cutoff. Ring enumeration, Gröbner completion,
+  rotations and group recognition can be expensive on large nets.
+
+| `result.status` | Interpretation |
+| --- | --- |
+| `:global_optimum` | Complete ring universe and certified optimal score |
+| `:bounded_optimum` | Optimal within the declared length bound |
+| `:feasible_incumbent` | Verified solution with a potentially better unresolved score |
+| `:infeasible` | No solution in `result.scope` (`:global` or `:bounded`) |
+| `:unresolved` | No certified solution yet and at least one open decision |
+
+`result.complex` and `result.score` are present for certified solutions.
+`result.upper_bound` is the best score still possible in scope, with larger
+F preferred and then smaller L. `natural_tiling` throws unless the requested
+search certifies an optimum. See [the algorithm notes](docs/tilings.md) for
+the proof strategy and how to read the certificate.
 
 ## Attach higher ranks
 

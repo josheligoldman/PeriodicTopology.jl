@@ -1,0 +1,103 @@
+@testset "Cubic strong-ring tiling" begin
+    g = make_pcu_graph()
+    result = tiling_search(g)
+    @test result isa TilingResult
+    @test result.status == :global_optimum
+    @test length(sprint(show, result)) < 100
+    @test result.score == result.upper_bound == (F=3, C=1, L=12)
+    @test verify_tiling(g, result)
+    witness = result.certificate
+    @test length(witness.actions) == length(witness.tile_maps) == 48
+    @test length(only(witness.links)) == 8
+    @test length(only(witness.lift.tiles)) == 6
+    @test length(unique([(abs(f), p) for (f, (_, p)) in witness.lift.location])) == 6
+    cube = only(witness.spheres)
+    @test (cube.V, cube.E, cube.F) == (8, 12, 6)
+
+    c = natural_tiling(g)
+    @test c == result.complex
+    @test c.rank_sizes == Dict(1=>1, 2=>3, 3=>3, 4=>1)
+    @test [length(c.incidence[4][r][1]) for r in 1:3] == [8, 12, 6]
+    @test all(rs -> length(rs) == 4, values(c.incidence[2][3]))
+    @test all(rs -> length(rs) == 2, values(c.incidence[3][4]))
+    @test PeriodicGraph(c, 1, 2, AdjacencyMode()) == g
+    base, _ = cubic_pair()
+    merged = merge_complexes(base, c)
+    @test merged.complex.rank_sizes == Dict(1=>1, 2=>1, 3=>3, 4=>3, 5=>1)
+    @test only(merged.cell_coords[5]) ≈ SA[0.5, 0.5, 0.5]
+
+    large = make_supercell(g, [2, 1, 1])
+    moved = random_map(MersenneTwister(82), large)(large)
+    again = tiling_search(moved)
+    @test abs(det(again.supercell)) == 2
+    @test again.score == result.score
+    @test verify_tiling(moved, again)
+    @test canonical_key(again.complex) == canonical_key(g)
+
+    # A permutation with multiple cycles at an edge is not a rotation.
+    invalid = deepcopy(result)
+    invalid.certificate.successor .= eachindex(witness.successor)
+    @test !verify_tiling(g, invalid)
+    pop!(invalid.complex.incidence[4][1][1])
+    invalid.certificate.successor .= witness.successor
+    @test !verify_tiling(g, invalid)
+end
+
+@testset "Face-orbit selection and reconstruction" begin
+    # bcu has two strong-ring orbits. Taking both gives a nonplanar link.
+    # qtz has 18 rings, with different lengths. Its winning set mixes both.
+    cases = [
+        ("bcu", "3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 1 1", 12, (6,3,24)),
+        ("dia", "3 1 2 0 0 0 1 2 0 0 1 1 2 0 1 0 1 2 1 0 0", 4, (4,2,24)),
+        ("fcu", "3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 0 1 1 1 1 1 0 1 1 1 1 1", 8, (8,3,24)),
+        ("qtz", "3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 2 3 -1 -1 -1 2 3 0 0 -1", 18, (6,3,42)),
+        ("srs", "3 1 2 0 0 0 1 3 0 0 0 1 4 0 0 0 2 3 1 0 0 2 4 0 -1 0 3 4 0 0 -1", 6, (6,4,60)),
+    ]
+    for (name, key, count, objective) in cases
+        @testset "$name" begin
+            g = PeriodicGraph(key)
+            r = tiling_search(g)
+            @test r.status == :global_optimum
+            @test Tuple(r.score) == objective
+            @test length(r.enumeration.rings) == count
+            @test verify_tiling(g, r)
+            @test PeriodicGraph(r.complex, 1, 2, AdjacencyMode()) == r.graph
+            @test all(s -> s.V - s.E + s.F == 2, r.certificate.spheres)
+        end
+    end
+
+    # Subdivide each cubic edge. Every midpoint link consists of two
+    # vertices with four parallel edges, all of which must be retained.
+    g = PeriodicGraph("3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 1 4 0 0 0 1 4 0 0 1")
+    r = tiling_search(g)
+    @test r.score == (F=3, C=1, L=24)
+    @test verify_tiling(g, r)
+    @test length.(r.certificate.links) == [8,4,4,4]
+    @test all(region -> length(region) == 2, r.certificate.links[2])
+end
+
+@testset "Proof boundaries and negative cases" begin
+    g = make_pcu_graph()
+    @test_throws ArgumentError tiling_search(g; max_length=2)
+    @test_throws ArgumentError tiling_search(g; torus_limit=-1)
+    short = tiling_search(g; max_length=3)
+    @test short.status == :infeasible && short.scope == :bounded
+    @test isnothing(short.complex) && isnothing(short.score)
+    @test_throws ArgumentError natural_tiling(g; max_length=3)
+    @test tiling_search(g; max_length=4).status == :global_optimum
+    unresolved = tiling_search(g; torus_limit=0)
+    @test unresolved.status == :unresolved
+    @test isnothing(unresolved.complex)
+    @test unresolved.upper_bound == (F=3, C=1, L=12)
+    @test_throws ErrorException natural_tiling(g; torus_limit=0)
+    pendant = PeriodicGraph(string(g) * " 1 2 0 0 0")
+    none = tiling_search(pendant)
+    @test none.status == :infeasible && none.scope == :global
+    @test !verify_tiling(pendant, none)
+
+    lift = PeriodicTopology._lift_sides
+    t = SA[1,0,0]
+    @test isnothing(lift(Dict(1=>[(1,t)])))
+    @test isnothing(lift(Dict(1=>[(2,t), (2,-t)], 2=>[(1,-t), (1,t)])))
+    @test lift(Dict(1=>[(2,t)], 2=>[(1,-t)])).location[2] == (1,t)
+end
