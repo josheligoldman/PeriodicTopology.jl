@@ -21,6 +21,9 @@ include("fixtures.jl")
     include("tiling_rings.jl")
     include("tiling_torus.jl")
     include("tilings.jl")
+    include("io/cgd.jl")
+    include("io/archive.jl")
+    include("io/tiling.jl")
 end
 
 @testset "Public dispatch" begin

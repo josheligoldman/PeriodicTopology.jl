@@ -3,6 +3,7 @@ module PeriodicTopology
 
 using Graphs: nv, ne, vertices, edges, neighbors, degree, add_edge!, has_edge
 using LinearAlgebra: I, Diagonal, det
+using MD5: md5
 using PeriodicGraphEmbeddings: PeriodicGraphEmbedding, Cell
 using PeriodicGraphEquilibriumPlacement: equilibrium
 using PeriodicGraphs: PeriodicGraph, PeriodicEdge, directedge, dimensionality,
@@ -24,6 +25,7 @@ export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidenc
 export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
 export align_complexes, merge_complexes
 export natural_tiling, tiling_search, verify_tiling, TilingResult
+export read_cgd, read_arc, write_cgd, write_3dt
 
 include("graphs/transformations.jl")
 include("graphs/lattices.jl")
@@ -51,5 +53,9 @@ include("tilings/tiles.jl")
 include("tilings/torus.jl")
 include("tilings/search.jl")
 include("tilings/verify.jl")
+
+include("io/cgd.jl")
+include("io/archive.jl")
+include("io/tiling.jl")
 
 end

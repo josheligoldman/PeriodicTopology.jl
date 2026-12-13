@@ -2,7 +2,7 @@
 
 julia_version = "1.12.5"
 manifest_format = "2.0"
-project_hash = "0a25d76ef99723219b910ea3db04df228d485a81"
+project_hash = "782d404f03b48447fc062f9ed8ca7a7625ff658f"
 
 [[deps.ArnoldiMethod]]
 deps = ["LinearAlgebra", "Random", "StaticArrays"]
@@ -77,6 +77,12 @@ deps = ["Libdl", "OpenBLAS_jll", "libblastrampoline_jll"]
 uuid = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 version = "1.12.0"
 
+[[deps.MD5]]
+deps = ["Random", "SHA"]
+git-tree-sha1 = "1576f756617d31eb397a4a517b68562fd28dc2b4"
+uuid = "6ac74813-4b46-53a4-afec-0b5dc9d7885c"
+version = "0.2.3"
+
 [[deps.MacroTools]]
 git-tree-sha1 = "1e0228a030642014fe5cfe68c2c0a818f9e3f522"
 uuid = "1914dd2f-81c6-5fcd-8719-6d5c9610ff09"
@@ -116,7 +122,7 @@ uuid = "18c5b727-b240-4874-878a-f2e242435bab"
 version = "1.0.1"
 
 [[deps.PeriodicTopology]]
-deps = ["Graphs", "LinearAlgebra", "PeriodicGraphEmbeddings", "PeriodicGraphEquilibriumPlacement", "PeriodicGraphs", "StaticArrays"]
+deps = ["Graphs", "LinearAlgebra", "MD5", "PeriodicGraphEmbeddings", "PeriodicGraphEquilibriumPlacement", "PeriodicGraphs", "StaticArrays"]
 path = "."
 uuid = "bd926e37-0e38-4221-bc97-ba4b3b8be024"
 version = "0.1.0"

@@ -12,8 +12,50 @@ From the package directory, run the local test suite with Julia.
 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
-The tests use small in-memory examples. They require no crystal files, training
-datasets, private repositories or cluster jobs.
+The tests use small examples and a bundled Systre archive. They require no
+crystal files, training datasets, private repositories or cluster jobs.
+
+## Read graphs and export tilings
+
+`read_cgd` reads CGD `PERIODIC_GRAPH` blocks and `read_arc` reads Systre
+archives. Both return a `Dict{String,PeriodicGraph}` even for a single graph.
+All four I/O functions accept either a file path or an open `IO` stream.
+
+```julia
+using PeriodicTopology
+
+graphs = read_arc("RCSRnets.arc")
+write_cgd("nets.cgd", graphs)
+write_cgd("dia.cgd", graphs["dia"]; name="dia")
+g = only(values(read_cgd("dia.cgd")))
+write_3dt("dia_3dt.cgd", natural_tiling(g); name="dia")
+
+tilings = Dict(id => natural_tiling(graphs[id]) for id in ("dia", "pcu", "qtz"))
+write_3dt("nets_3dt.cgd", tilings)
+```
+
+Writers emit one block for a single object or one per dictionary key in
+sorted name order. A single object defaults to `name="unnamed_1"`. The
+readers assign `unnamed_1`, `unnamed_2`, etc. to anonymous entries and
+reject duplicate names. Graphs may be 2D or 3D. CGD integer vertex labels
+are renumbered from one in increasing order. Edge lists cannot encode
+isolated vertices. `read_cgd` rejects `CRYSTAL` and `TILING` blocks.
+
+For archive metadata, use `entry = read_arc(path; metadata=true)["pcu"]`.
+The fields `graph`, `key`, `version`, `id`, `checksum`, `ref`, `desc` and
+`attributes` retain the graph and archive data. Both modes verify any
+supplied checksum using the original Systre key. `string(entry.graph)` can
+differ from `entry.key` because Julia normalizes edge directions and order.
+
+Open the `_3dt.cgd` output in WebGavrog. The writer emits explicit `TILE`
+and `FACE` records in `P1` using a unit cubic cell. It follows each polygon
+across cell boundaries using the stored incidence offsets. The default
+equilibrium placement is for visualization and may be geometrically
+degenerate. If WebGavrog would identify distinct vertices, the writer
+raises an error. Use `write_3dt(path, tiling; positions=points)` to supply
+one fractional coordinate triple per vertex in the tiling's indexing
+and choice of cell representatives. For a reduced supercell, these are
+the vertices of the primitive graph.
 
 ## Which graph operation do I need?
 
