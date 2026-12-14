@@ -25,6 +25,7 @@ export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidenc
 export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
 export align_complexes, merge_complexes
 export natural_tiling, tiling_search, verify_tiling, TilingResult
+export DressSymbol, dress_symbol
 export read_cgd, read_arc, write_cgd, write_3dt
 
 include("graphs/transformations.jl")
@@ -53,6 +54,13 @@ include("tilings/tiles.jl")
 include("tilings/torus.jl")
 include("tilings/search.jl")
 include("tilings/verify.jl")
+
+include("tiling_incidence.jl")
+include("symbols/types.jl")
+include("symbols/validation.jl")
+include("symbols/chambers.jl")
+include("symbols/minimization.jl")
+include("symbols/canonicalization.jl")
 
 include("io/cgd.jl")
 include("io/archive.jl")

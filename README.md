@@ -2,7 +2,8 @@
 
 PeriodicTopology works with periodic graphs and ranked complexes. It finds
 canonical representatives, reduces supercells, constructs optimal strong-ring
-tilings and aligns embedded complexes along a common skeleton.
+tilings, computes Delaney–Dress symbols and aligns embedded complexes along a
+common skeleton.
 
 ## Start here
 
@@ -183,6 +184,33 @@ no solution. Both entry points accept the same optional limits.
 F preferred and then smaller L. `natural_tiling` throws unless the requested
 search certifies an optimum. See [the algorithm notes](docs/tilings.md) for
 the proof strategy and how to read the certificate.
+
+## Compute a Delaney–Dress symbol
+
+```julia
+using PeriodicTopology
+
+g = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
+c = natural_tiling(g)
+symbol = dress_symbol(c)
+@assert isvalid(symbol) && length(symbol) == 1
+@assert symbol.s == [1 1 1 1]
+@assert symbol.m == [4 3 4]
+@assert dress_symbol(make_supercell(c, (2, 1, 1))) == symbol
+```
+
+Each row represents a chamber of the minimal symbol. The four columns of
+`s` give one-based chamber indices in order of changing vertex, edge, face
+and tile. The three columns of `m` give the orders for consecutive pairs
+of changes. The cubic example has one chamber, with four edges per face,
+three faces at a corner of a tile and four tiles around each edge.
+
+`dress_symbol` uses only the downward incidences between consecutive ranks.
+It pairs flags in the periodic complex, refines the partition of chambers
+until their orders and neighboring classes agree, and numbers the quotient
+by WebGavrog's canonical traversal. It needs no embedding or external
+program. This makes direct comparison of both tables possible even when
+the input tilings use different cell representatives or supercells.
 
 ## Attach higher ranks
 
