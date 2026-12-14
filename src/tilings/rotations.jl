@@ -99,6 +99,7 @@ function _rotations(visit, faces, actions, monitor=nothing)
     succ = zeros(Int, length(faces.occurrences))
     pred = copy(succ)
     trail = Int[]
+    tiles = _TileConstraints(faces)
     function extend(i)
         _poll!(monitor)
         _count!(monitor, :rotation_states)
@@ -116,11 +117,13 @@ function _rotations(visit, faces, actions, monitor=nothing)
         for q in faces.incident[e]
             (q == r || !iszero(pred[q])) && continue
             checkpoint = length(trail)
+            snapshot = _snapshot(tiles)
             if !_force_sector!(succ, pred, trail, faces, actions, r, q)
                 _count!(monitor, :sector_rejections)
-            elseif extend(r+1)
+            elseif _consistent_tiles!(tiles, faces, succ, trail, checkpoint, monitor) && extend(r+1)
                 return true
             end
+            _rollback!(tiles, snapshot)
             while length(trail) > checkpoint
                 x = pop!(trail)
                 pred[succ[x]] = 0

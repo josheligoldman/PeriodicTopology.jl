@@ -44,8 +44,7 @@ bound in the appendix and can stop much earlier.
 The objective is lexicographic in (F, −L) because C = V − E + F for every
 feasible quotient. A tile must have at least three faces. Two disks making a
 sphere would have the same boundary, which is prohibited. Thus 3C ≤ 2F and
-F ≤ 3(E − V). Partial selections use the remaining available faces to test
-coverage and connectivity. A failing rotation only eliminates that rotation.
+F ≤ 3(E − V). A failing rotation only eliminates that rotation.
 
 The equilibrium equations are equivariant under a normalizing automorphism.
 Its linear part permutes the directed equilibrium steps. Images of three
@@ -56,9 +55,34 @@ commuting with translations violates the input hypothesis.
 The point operations propagate sectors during rotation search. An automorphism
 of a marked three-torus has degree det(A) for its induced matrix A on the
 lattice. Reversing the oriented edge also reverses its order. Together these
-signs determine how the symmetry must transport each sector. The algorithm
-checks spherical multigraph links, then solves for integer potentials on the
-face-side graph. A nonzero residual forces an infinite lifted boundary.
+signs determine how the symmetry must transport each sector.
+
+### Rejecting partial rotations
+
+Each forced sector connects two signed sides of faces and fixes their
+relative translation. A union–find tracks these components and their
+integer offsets, including sectors imposed by symmetry. A conflicting
+offset in one component connects a side to its own nonzero translate.
+That would force an infinite tile regardless of the remaining choices.
+The search records each merge and undoes it when backtracking.
+
+For fixed faces we need exactly C = V − E + F tiles. Let a, b and c count
+components with one, two and at least three sides, respectively. Further
+sectors can only merge components. At most c final tiles can contain one
+of the large components. Every other tile needs at least two smaller
+components and at least three sides. This bounds the final number of tiles
+by
+
+```text
+c + min(floor((a + b) / 2), floor((a + 2b) / 3)).
+```
+
+When this bound drops below C the search can abandon the branch.
+
+### Checking a complete rotation
+
+Reconstruction independently checks spherical multigraph links, then solves
+for integer potentials on the full face-side graph from scratch.
 An accepted sphere uses each physical face once and every physical edge
 twice in opposite directions. A connected circular link at each lifted
 vertex rules out pinches. The tile corners must correspond bijectively to the
