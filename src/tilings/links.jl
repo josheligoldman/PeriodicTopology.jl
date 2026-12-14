@@ -11,7 +11,9 @@ function _link_rejection(link, selected)
         n = nv(link)
         n >= 3 && ne(link) > 3n - 6 && return :planarity_rejections
         # Through five vertices the density check already excludes K₅.
-        n >= 6 && !Graphs.is_planar(link) && return :planarity_rejections
+        if n >= 6 && isnothing(_rigid_orders(n, Tuple.(collect(edges(link)))))
+            return :planarity_rejections
+        end
     end
     return nothing
 end

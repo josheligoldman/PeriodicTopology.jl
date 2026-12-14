@@ -31,106 +31,121 @@ function _possible_links(faces; require_planar)
     return true
 end
 
-# Exchange the darts of each corner, then turn around the outgoing germ.
-# The reverse endpoint uses the opposite cyclic order.
-function _link_regions(faces, v, succ, pred)
-    turn(r) = r > 0 ? succ[r] : -pred[-r]
-    step = Dict{Int,Int}()
-    for (r, q) in faces.corners[v]
-        step[r] = turn(q)
-        step[q] = turn(r)
-    end
-    regions = Vector{Int}[]
-    while !isempty(step)
-        start = first(keys(step))
-        region = Int[]
-        r = start
-        while true
-            push!(region, r)
-            r = pop!(step, r)
-            r == start && break
-        end
-        push!(regions, region)
-    end
-    return regions
-end
-
+# Exchange the two darts of a corner, then turn around the outgoing
+# germ. Signed occurrence IDs give a dense permutation on all link darts.
 function _spherical_links(faces, succ, pred)
+    turn(r) = r > 0 ? succ[r] : -pred[-r]
+    offset = length(succ) + 1
+    step = zeros(Int, 2 * length(succ)+1)
     links = Vector{Vector{Int}}[]
-    for v in eachindex(faces.net.out)
-        regions = _link_regions(faces, v, succ, pred)
-        length(faces.net.out[v]) - length(faces.corners[v]) + length(regions) == 2 ||
-            return nothing
+    for (v, corners) in enumerate(faces.corners)
+        for (a, b) in corners
+            step[offset+a] = turn(b)
+            step[offset+b] = turn(a)
+        end
+        regions = Vector{Int}[]
+        for pair in corners, start in pair
+            iszero(step[offset+start]) && continue
+            region = Int[]
+            r = start
+            while true
+                push!(region, r)
+                i = offset+r
+                r, step[i] = step[i], 0
+                r == start && break
+            end
+            push!(regions, region)
+        end
+        length(faces.net.out[v]) - length(corners) + length(regions) == 2 || return nothing
         push!(links, regions)
     end
     return links
 end
 
-# A symmetry of the marked torus acts on the fundamental class by det(A).
-# Reversing the directed edge reverses the local order once more. Thus one
-# prescribed sector forces its entire orbit, including stabilizers.
-function _force_sector!(succ, pred, trail, faces, actions, r, q)
-    e = abs(faces.occurrences[r].edge)
-    for a in actions
-        x, y = a.occurrences[r], a.occurrences[q]
-        if a.orientation * sign(a.edges[e]) < 0
-            x, y = y, x
-        end
-        succ[x] == y && continue
-        iszero(succ[x]) && iszero(pred[y]) || return false
-        succ[x] = y
-        pred[y] = x
-        push!(trail, x)
+# A net edge gives two distinct germs, including for a quotient loop.
+_germ_id(e) = 2 * abs(e) - (e > 0)
 
-        # A proper subcycle can never become a single circular edge link.
-        k, j = 1, y
-        while !iszero(j) && j != x
-            j = succ[j]
-            k += 1
+function _link_projections!(s, faces, slot, monitor)
+    index = zeros(Int, 2 * length(faces.incident))
+    projections = Vector{_Projection}(undef, length(index))
+    for (v, star) in enumerate(faces.net.out)
+        _poll!(monitor)
+        for (i, e) in enumerate(star)
+            index[_germ_id(e)] = i
         end
-        j == x && k < length(faces.incident[e]) && return false
+        edges = Tuple{Int,Int}[]
+        ports = [zeros(Int, length(faces.incident[abs(e)])) for e in star]
+        for (i, (a, b)) in enumerate(faces.corners[v])
+            u = index[_germ_id(_germ(faces, a))]
+            w = index[_germ_id(_germ(faces, b))]
+            ports[u][slot[abs(a)]] = ports[w][slot[abs(b)]] = i
+            push!(edges, (u, w))
+        end
+        localtrees = _project!(s, edges, ports)
+        isnothing(localtrees) && return nothing
+        for (i, e) in enumerate(star)
+            length(ports[i]) > 2 && (projections[_germ_id(e)] = localtrees[i])
+        end
     end
-    return true
+    return projections
 end
 
-# Enumerate circular orders directly as successor bijections. Returning true
-# from visit stops only this face set's search.
-function _rotations(visit, faces, actions, monitor=nothing)
-    succ = zeros(Int, length(faces.occurrences))
-    pred = copy(succ)
-    trail = Int[]
-    tiles = _TileConstraints(faces)
-    function extend(i)
-        _poll!(monitor)
-        _count!(monitor, :rotation_states)
-        r = findnext(iszero, succ, i)
-        if isnothing(r)
-            _count!(monitor, :complete_rotations)
-            links = _spherical_links(faces, succ, pred)
-            if isnothing(links)
-                _count!(monitor, :nonspherical_rejections)
-                return false
-            end
-            return visit(succ, links)
-        end
-        e = abs(faces.occurrences[r].edge)
-        for q in faces.incident[e]
-            (q == r || !iszero(pred[q])) && continue
-            checkpoint = length(trail)
-            snapshot = _snapshot(tiles)
-            if !_force_sector!(succ, pred, trail, faces, actions, r, q)
-                _count!(monitor, :sector_rejections)
-            elseif _consistent_tiles!(tiles, faces, succ, trail, checkpoint, monitor) && extend(r+1)
-                return true
-            end
-            _rollback!(tiles, snapshot)
-            while length(trail) > checkpoint
-                x = pop!(trail)
-                pred[succ[x]] = 0
-                succ[x] = 0
+# Point operations commute with exchanging the two ends of an edge.
+# A stabilizer of the undirected edge therefore acts at the positive
+# germ with sign det(A) times the sign of its directed image.
+function _germ_orbits!(s, faces, actions, slot, projections)
+    orbits = _SyncOrbit[]
+    seen = falses(length(faces.incident))
+    for (e, ids) in enumerate(faces.incident)
+        (length(ids) == 2 || seen[e]) && continue
+        members = _Projection[]
+        stabilizer = _SignedPermutation[]
+        for a in actions
+            j = abs(a.edges[e])
+            seen[j] && j != e && continue
+            perm = slot[a.occurrences[ids]]
+            ε = a.orientation * sign(a.edges[e])
+            j == e && push!(stabilizer, (perm, ε))
+            seen[j] && continue
+            seen[j] = true
+            inverse = invperm(perm)
+            for g in (j, -j)
+                p = projections[_germ_id(g)]
+                push!(members, _transport(p, inverse, sign(g)*ε))
             end
         end
-        return false
+        _schedule!(s, orbits, _SyncOrbit(members, stabilizer))
     end
-    return extend(1)
+    return orbits
+end
+
+# Only one compatible planar witness is needed for this fixed face set.
+function _rotation(faces, actions, monitor=nothing)
+    _count!(monitor, :rotation_states)
+    slot = zeros(Int, length(faces.occurrences))
+    for ids in faces.incident
+        slot[ids] = eachindex(ids)
+    end
+    s = _EmbeddingChoices()
+    projections = _link_projections!(s, faces, slot, monitor)
+    isnothing(projections) && return nothing
+    orbits = _germ_orbits!(s, faces, actions, slot, projections)
+    solution = _synchronize!(s, orbits, monitor)
+    isnothing(solution) && return nothing
+
+    succ = similar(slot)
+    for (e, ids) in enumerate(faces.incident)
+        order = length(ids) == 2 ? (1, 2) :
+                _read_order(projections[_germ_id(e)], solution.flips, solution.orders)
+        for i in eachindex(order)
+            succ[ids[order[i]]] = ids[order[mod1(i+1, length(order))]]
+        end
+    end
+    _valid_rotations(faces, succ) || error("invalid reconstructed rotation")
+    all(a -> _preserves_sectors(a, faces.occurrences, succ), actions) ||
+        error("reconstructed rotation broke point symmetry")
+    links = _spherical_links(faces, succ, invperm(succ))
+    isnothing(links) && error("reconstructed rotation broke link planarity")
+    _count!(monitor, :complete_rotations)
+    return (; succ, links)
 end

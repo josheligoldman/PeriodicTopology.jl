@@ -14,8 +14,8 @@ The original graph examples come from the CrystalNets topology archive.
 
 ## Tiling benchmarks
 
-The [benchmark inputs](benchmark/) contain integer periodic graph keys.
-The net names identify their sources.
+The [benchmark inputs](benchmark/) and the RCSR [tied rotation cases](test/fixtures/rotation_ties.tsv)
+contain integer periodic graph keys. The net names identify their sources.
 
 - RCSR names refer to the [RCSR Systre archive](https://raw.githubusercontent.com/rcsr-net/RCSR-content/580316c9352b747f5c309a93acd21a3a2b4034a3/public/downloads/RCSRnets.arc).
 - `sqc` names come from [EPINET](https://epinet.anu.edu.au/sqc7889)

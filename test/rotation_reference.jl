@@ -1,3 +1,8 @@
+# The former production solver is retained as a differential oracle.
+module RotationReference
+using StaticArrays
+using PeriodicTopology: _Offset, _spherical_links
+
 # Partial version of the side graph in tiles.jl, local to one choice of faces.
 # Each node is one signed face side. A forced edge sector joins two nodes in
 # the same tile and fixes their relative lattice translation.
@@ -77,20 +82,84 @@ _side_index(side) = 2abs(side) - (side > 0)
 
 # The sector trail includes every symmetry image. Process each new assignment
 # once, including distinct occurrences of the same face in translated cells.
-function _consistent_tiles!(state, faces, succ, trail, depth, monitor)
+function _consistent_tiles!(state, faces, succ, trail, depth)
     for k in depth+1:length(trail)
         x = trail[k]
         r, q = faces.occurrences[x], faces.occurrences[succ[x]]
         a = _side_index(sign(r.edge) * r.face)
         b = _side_index(-sign(q.edge) * q.face)
         if !_constrain!(state, a, b, r.anchor - q.anchor)
-            _count!(monitor, :translation_rejections)
             return false
         end
         if _capacity(state) < state.target
-            _count!(monitor, :capacity_rejections)
             return false
         end
     end
     return true
+end
+
+# A symmetry of the marked torus acts on the fundamental class by det(A).
+# Reversing the directed edge reverses the local order once more. Thus one
+# prescribed sector forces its entire orbit, including stabilizers.
+function _force_sector!(succ, pred, trail, faces, actions, r, q)
+    e = abs(faces.occurrences[r].edge)
+    for a in actions
+        x, y = a.occurrences[r], a.occurrences[q]
+        if a.orientation * sign(a.edges[e]) < 0
+            x, y = y, x
+        end
+        succ[x] == y && continue
+        iszero(succ[x]) && iszero(pred[y]) || return false
+        succ[x] = y
+        pred[y] = x
+        push!(trail, x)
+
+        # A proper subcycle can never become a single circular edge link.
+        k, j = 1, y
+        while !iszero(j) && j != x
+            j = succ[j]
+            k += 1
+        end
+        j == x && k < length(faces.incident[e]) && return false
+    end
+    return true
+end
+
+# Enumerate circular orders directly as successor bijections. Returning true
+# from visit stops only this face set's search.
+function _rotations(visit, faces, actions)
+    succ = zeros(Int, length(faces.occurrences))
+    pred = copy(succ)
+    trail = Int[]
+    tiles = _TileConstraints(faces)
+    function extend(i)
+        r = findnext(iszero, succ, i)
+        if isnothing(r)
+            links = _spherical_links(faces, succ, pred)
+            if isnothing(links)
+                return false
+            end
+            return visit(succ, links)
+        end
+        e = abs(faces.occurrences[r].edge)
+        for q in faces.incident[e]
+            (q == r || !iszero(pred[q])) && continue
+            checkpoint = length(trail)
+            snapshot = _snapshot(tiles)
+            if _force_sector!(succ, pred, trail, faces, actions, r, q) &&
+               _consistent_tiles!(tiles, faces, succ, trail, checkpoint) && extend(r+1)
+                return true
+            end
+            _rollback!(tiles, snapshot)
+            while length(trail) > checkpoint
+                x = pop!(trail)
+                pred[succ[x]] = 0
+                succ[x] = 0
+            end
+        end
+        return false
+    end
+    return extend(1)
+end
+
 end

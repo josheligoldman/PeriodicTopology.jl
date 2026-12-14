@@ -8,14 +8,11 @@ Base.showerror(io::IO, e::TilingTimeout) = print(io, "Tiling deadline exceeded d
 Base.@kwdef mutable struct _SearchCounts
     rotation_states::Int = 0
     complete_rotations::Int = 0
-    sector_rejections::Int = 0
-    translation_rejections::Int = 0
-    capacity_rejections::Int = 0
+    rotation_rejections::Int = 0
     coverage_rejections::Int = 0
     disconnected_rejections::Int = 0
     articulation_rejections::Int = 0
     planarity_rejections::Int = 0
-    nonspherical_rejections::Int = 0
     reconstruction_rejections::Int = 0
 end
 

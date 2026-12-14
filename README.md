@@ -151,7 +151,10 @@ result = tiling_search(g)
 Despite the short name, `natural_tiling` implements **optimal strong-ring
 tiling**. It maximizes the number of tiles per primitive cell and breaks
 ties by minimizing the sum of the face lengths, counting each face once.
-It returns any optimum. Conventional natural tilings can differ.
+It returns one optimum. Even for the same faces, equally optimal rotations
+can produce different tile incidences and Dress symbols. The solver makes a
+deterministic choice for a fixed input and implementation. It does not
+canonicalize ties. Conventional natural tilings can differ.
 
 The input must have a connected, simple three-periodic lift and a faithful
 crystallographic automorphism group, with the supplied lattice acting by
@@ -169,7 +172,9 @@ no solution. Both entry points accept the same optional limits.
 - `torus_limit=N` allows N proof rounds per candidate two-skeleton. Reaching
   the limit leaves the decision open. Neither limit bounds wall time.
 - The default search has no cutoff. Ring enumeration, Gröbner completion,
-  rotations and group recognition can be expensive on large nets.
+  face selection and group recognition can be expensive on large nets.
+  For each fixed set of faces, a native Julia solver synchronizes planar
+  vertex links and reconstructs at most one rotation witness.
 
 For a cooperative wall-time deadline and exclusive stage timings, use a
 fresh monitor per graph. The deadline starts at construction and includes

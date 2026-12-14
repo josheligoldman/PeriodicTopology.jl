@@ -23,30 +23,32 @@ function _tiling_complex(faces, lift)
     return c
 end
 
-# For a fixed two-skeleton the marked fundamental group is independent of
-# the rotations. Only run its decision procedure once, on a verified manifold.
-function _realize(faces, symmetries, torus_limit, monitor)
+# Reconstruction failures are conclusive for a fixed two-skeleton under
+# the embedded-ball hypotheses. A bounded torus test can still be unknown.
+function _realize(universe, actions, ids, index, torus_limit, monitor)
+    faces = _FaceSet(universe.net, universe.words[ids])
     _admissible_links(faces; selected=true, monitor) || return nothing
-    actions = _face_actions(faces, symmetries, monitor)
+    selected = _restrict_actions(universe, actions, faces, ids, index)
     tiling_stage!(monitor, :rotations)
-    result = nothing
-    _rotations(faces, actions, monitor) do succ, links
-        tiling_stage!(monitor, :reconstruction)
-        cells = _reconstruct(faces, actions, succ, links)
-        if isnothing(cells)
-            _count!(monitor, :reconstruction_rejections)
-            tiling_stage!(monitor, :rotations)
-            return false
-        end
-        tiling_stage!(monitor, :torus)
-        test = _torus_test(faces.net, faces.words; limit=torus_limit, monitor)
-        if test.status != :no
-            result = (; cells..., actions, faces, torus=test.certificate)
-        end
-        return true
-    end
+    rotation = _rotation(faces, selected, monitor)
     tiling_stage!(monitor, :selection)
-    return result
+    if isnothing(rotation)
+        _count!(monitor, :rotation_rejections)
+        return nothing
+    end
+
+    tiling_stage!(monitor, :reconstruction)
+    cells = _reconstruct(faces, selected, rotation.succ, rotation.links)
+    if isnothing(cells)
+        _count!(monitor, :reconstruction_rejections)
+        tiling_stage!(monitor, :selection)
+        return nothing
+    end
+    tiling_stage!(monitor, :torus)
+    test = _torus_test(faces.net, faces.words; limit=torus_limit, monitor)
+    tiling_stage!(monitor, :selection)
+    test.status == :no && return nothing
+    return (; cells..., actions=selected, faces, torus=test.certificate)
 end
 
 # For any certified candidate Euler fixes C once F is known. A branch's
@@ -56,7 +58,9 @@ function _score(net, objective)
     return (; F, C=length(net.out)-length(net.edges)+F, L=-neg_length)
 end
 
-function _optimize(net, rings, orbits, symmetries, torus_limit, monitor)
+function _optimize(universe, orbits, actions, torus_limit, monitor)
+    net, rings = universe.net, universe.words
+    index = zeros(Int, length(rings))
     active = trues(length(rings))
     best = (0, 0)
     pending = (0, 0)
@@ -71,7 +75,11 @@ function _optimize(net, rings, orbits, symmetries, torus_limit, monitor)
         upper > best || return
         _score(net, upper).C >= 1 || return
         if i > length(orbits)
-            candidate = _realize(_FaceSet(net, rings[active]), symmetries, torus_limit, monitor)
+            if -upper[2] < 2 * length(net.edges)
+                _count!(monitor, :coverage_rejections)
+                return
+            end
+            candidate = _realize(universe, actions, findall(active), index, torus_limit, monitor)
             isnothing(candidate) && return
             if isnothing(candidate.torus)
                 pending = max(pending, upper)
@@ -164,7 +172,7 @@ function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=noth
     actions = _face_actions(all_faces, data.symmetries, monitor)
     orbits = _face_orbits(enumeration.rings, actions)
     tiling_stage!(monitor, :selection)
-    result = _optimize(net, enumeration.rings, orbits, data.symmetries, torus_limit, monitor)
+    result = _optimize(all_faces, orbits, actions, torus_limit, monitor)
     certificate = result.witness
     scope = enumeration.complete ? :global : :bounded
     status = if isnothing(certificate)

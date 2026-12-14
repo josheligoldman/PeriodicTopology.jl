@@ -15,11 +15,33 @@ keys separated by a tab. Both fixtures are self-contained. See the
 The driver warms up on the cubic net, times each search and independently
 checks each returned certificate outside the deadline. It reports status,
 the interrupted stage, score (F, C, L), exclusive stage times and search
-counters. A rotation state is a recursive call, including the empty order
-and completed orders. A rejected proposal can stop before entering a state.
-For timeouts the counts cover only the work done before the deadline.
+counters. The current solver counts a rotation state for each fixed-face
+problem and each synchronization orbit removed from the queue.
+`complete_rotations` counts returned planar witnesses, at most one per
+face selection. Earlier solvers counted recursive calls, so their state
+counts are not directly comparable. Timeouts record work up to the deadline.
 
-## Local comparison
+## Synchronized rotation solver
+
+These local runs used Julia 1.12.5 and the two commands above. Every shared
+completed result agreed in status and score. The driver verified each
+successful certificate independently.
+
+| Fixture | Limit per net | Solver | Global optima | Infeasible | Timed out |
+| --- | --- | --- | ---: | ---: | ---: |
+| 18 nets | 2 s | Backtracking (`0c9c18c`) | 12 | 2 | 4 |
+| 18 nets | 2 s | Synchronized | 14 | 2 | 2 |
+| 60 nets | 1 s | Backtracking (`0c9c18c`) | 43 | 3 | 14 |
+| 60 nets | 1 s | Synchronized | 47 | 3 | 10 |
+
+The new solver finished `mp-753252` and `mp-16056` within the two-second
+limit. It also finished `sqc8318`, `mp-2232902`, `mp-1210822` and
+`mp-1203517` on the extended set. All six had timed out in rotation
+search. Some easy cases take longer because constructing and projecting
+skeletons has a fixed cost. These are single-run observations on the
+fixtures, sensitive to machine load, compilation and the time limit.
+
+## Earlier pruning benchmarks
 
 The reference set contains six graphs each from RCSR, EPINET and the
 Materials Project. The following runs used Julia 1.12.5 with Graphs 1.14.0

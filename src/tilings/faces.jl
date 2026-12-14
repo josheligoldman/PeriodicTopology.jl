@@ -114,3 +114,26 @@ function _face_orbits(words, actions)
     end
     return sort!(orbits; by=o -> (length(words[first(o)]), -length(o), first(o)))
 end
+
+# The selected faces form a union of whole orbits. Restrict the cached
+# action in the numbering of this selection, including cyclic shifts and
+# repeated occurrences of a translated edge in the same polygon.
+function _restrict_actions(universe, actions, selected, ids, index)
+    index[ids] = eachindex(ids)
+    result = _FaceAction[]
+    for a in actions
+        images = _FaceImage[]
+        occurrences = similar(selected.occurrences, Int)
+        for (i, f) in enumerate(ids)
+            image = a.faces[f]
+            j = index[image.face]
+            push!(images, _FaceImage(j, image.orientation, image.shift))
+            shift = first(selected.ranges[j]) - first(universe.ranges[image.face])
+            for (r, old) in zip(selected.ranges[i], universe.ranges[f])
+                occurrences[r] = a.occurrences[old] + shift
+            end
+        end
+        push!(result, _FaceAction(a.symmetry, a.orientation, a.edges, images, occurrences))
+    end
+    return result
+end

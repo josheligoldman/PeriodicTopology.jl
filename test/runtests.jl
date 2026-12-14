@@ -8,6 +8,8 @@ using PeriodicGraphEmbeddings
 using PeriodicTopology
 
 include("fixtures.jl")
+include("rotation_reference.jl")
+include("static_rotations.jl")
 
 @testset "PeriodicTopology" begin
     include("transformations.jl")
@@ -20,6 +22,11 @@ include("fixtures.jl")
     include("tiling_symmetry.jl")
     include("tiling_rings.jl")
     include("tiling_torus.jl")
+    include("planar.jl")
+    include("spqr.jl")
+    include("pctrees.jl")
+    include("bonds.jl")
+    include("rotation_solver.jl")
     include("tiling_links.jl")
     include("tiling_pruning.jl")
     include("tilings.jl")
