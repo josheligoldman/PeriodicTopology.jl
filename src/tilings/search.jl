@@ -34,6 +34,7 @@ function _realize(faces, symmetries, torus_limit, monitor)
         tiling_stage!(monitor, :reconstruction)
         cells = _reconstruct(faces, actions, succ, links)
         if isnothing(cells)
+            _count!(monitor, :reconstruction_rejections)
             tiling_stage!(monitor, :rotations)
             return false
         end

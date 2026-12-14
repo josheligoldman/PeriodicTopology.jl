@@ -4,6 +4,21 @@ struct TilingTimeout <: Exception
 end
 Base.showerror(io::IO, e::TilingTimeout) = print(io, "Tiling deadline exceeded during ", e.stage)
 
+# Search counters are independent of the stage clock and survive a timeout.
+Base.@kwdef mutable struct _SearchCounts
+    rotation_states::Int = 0
+    complete_rotations::Int = 0
+    sector_rejections::Int = 0
+    translation_rejections::Int = 0
+    capacity_rejections::Int = 0
+    coverage_rejections::Int = 0
+    disconnected_rejections::Int = 0
+    articulation_rejections::Int = 0
+    planarity_rejections::Int = 0
+    nonspherical_rejections::Int = 0
+    reconstruction_rejections::Int = 0
+end
+
 """
     TilingMonitor(; timeout=nothing)
 
@@ -18,6 +33,7 @@ mutable struct TilingMonitor
     entered::UInt64
     elapsed::Dict{Symbol,UInt64}
     polls::UInt32
+    counts::_SearchCounts
 end
 
 function TilingMonitor(; timeout=nothing)
@@ -26,7 +42,13 @@ function TilingMonitor(; timeout=nothing)
     end
     now = time_ns()
     return TilingMonitor(now, isnothing(timeout) ? Inf : 1e9 * timeout, :input, now,
-                         Dict{Symbol,UInt64}(), 0)
+                         Dict{Symbol,UInt64}(), 0, _SearchCounts())
+end
+
+@inline _count!(::Nothing, field) = nothing
+@inline function _count!(m::TilingMonitor, field::Symbol)
+    setfield!(m.counts, field, getfield(m.counts, field) + 1)
+    return nothing
 end
 
 function _record_stage!(m, now)

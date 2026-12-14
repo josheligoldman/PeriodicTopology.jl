@@ -12,6 +12,17 @@ pipeline. The first three identifiers are Git tree hashes from its manifest.
 
 The original graph examples come from the CrystalNets topology archive.
 
+## Tiling benchmarks
+
+The [benchmark inputs](benchmark/) contain integer periodic graph keys.
+The net names identify their sources.
+
+- RCSR names refer to the [RCSR Systre archive](https://raw.githubusercontent.com/rcsr-net/RCSR-content/580316c9352b747f5c309a93acd21a3a2b4034a3/public/downloads/RCSRnets.arc).
+- `sqc` names come from [EPINET](https://epinet.anu.edu.au/sqc7889)
+  and the [EPINET collection at ANU](https://datacommons.anu.edu.au/DataCommons/rest/records/anudc:6420/data/snet-cgd-files.zip).
+- `mp-` identifiers use the graph keys published in the
+  [Materials Project topology database](https://github.com/fxcoudert/topology_databases/tree/41163fcf52ff9bdb3f993c83ef7eaee6f1676b50).
+
 ## Delaney–Dress convention
 
 The Julia implementation follows the canonical numbering convention of

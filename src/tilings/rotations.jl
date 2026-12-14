@@ -101,16 +101,24 @@ function _rotations(visit, faces, actions, monitor=nothing)
     trail = Int[]
     function extend(i)
         _poll!(monitor)
+        _count!(monitor, :rotation_states)
         r = findnext(iszero, succ, i)
         if isnothing(r)
+            _count!(monitor, :complete_rotations)
             links = _spherical_links(faces, succ, pred)
-            return !isnothing(links) && visit(succ, links)
+            if isnothing(links)
+                _count!(monitor, :nonspherical_rejections)
+                return false
+            end
+            return visit(succ, links)
         end
         e = abs(faces.occurrences[r].edge)
         for q in faces.incident[e]
             (q == r || !iszero(pred[q])) && continue
             checkpoint = length(trail)
-            if _force_sector!(succ, pred, trail, faces, actions, r, q) && extend(r+1)
+            if !_force_sector!(succ, pred, trail, faces, actions, r, q)
+                _count!(monitor, :sector_rejections)
+            elseif extend(r+1)
                 return true
             end
             while length(trail) > checkpoint
