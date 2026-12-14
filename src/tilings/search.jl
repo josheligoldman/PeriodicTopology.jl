@@ -26,7 +26,7 @@ end
 # For a fixed two-skeleton the marked fundamental group is independent of
 # the rotations. Only run its decision procedure once, on a verified manifold.
 function _realize(faces, symmetries, torus_limit, monitor)
-    _possible_links(faces; require_planar=true) || return nothing
+    _admissible_links(faces; selected=true, monitor) || return nothing
     actions = _face_actions(faces, symmetries, monitor)
     tiling_stage!(monitor, :rotations)
     result = nothing
@@ -88,7 +88,7 @@ function _optimize(net, rings, orbits, symmetries, torus_limit, monitor)
         without = (upper[1]-m, upper[2]+m*length(rings[first(orbit)]))
         without > best || return
         active[orbit] .= false
-        if _possible_links(_FaceSet(net, rings[active]); require_planar=false)
+        if _admissible_links(_FaceSet(net, rings[active]); selected=false, monitor)
             search(i+1, without, chosen)
         end
         active[orbit] .= true

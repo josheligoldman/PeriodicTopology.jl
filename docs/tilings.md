@@ -57,6 +57,22 @@ of a marked three-torus has degree det(A) for its induced matrix A on the
 lattice. Reversing the oriented edge also reverses its order. Together these
 signs determine how the symmetry must transport each sector.
 
+### Filtering vertex links
+
+Every edge needs at least two incident face occurrences. At each vertex,
+the outgoing signed edges are the vertices of its link and the face corners
+are its edges. A spherical link must be connected. Each tile meets the
+vertex in a simple cycle of germs, so consecutive neighbors of any germ
+are connected around a region even after that germ is removed. Thus a
+link with a cut vertex cannot work. Removing optional corners cannot
+repair either failure while keeping all germs.
+
+Once all faces are fixed we also require a planar link. This check must
+wait because deleting optional corners can restore planarity. Only the
+graph tests collapse parallel corners, after checking coverage. Rotations
+and verification use the full multigraph, including both germs of each
+quotient loop.
+
 ### Rejecting partial rotations
 
 Each forced sector connects two signed sides of faces and fixes their

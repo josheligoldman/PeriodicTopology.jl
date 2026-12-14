@@ -193,6 +193,13 @@ Timeouts unwind the search at polling points and leave the worker usable.
 Calls into external routines can overrun the budget before control returns.
 Use an external watchdog for a hard limit. Omitting the timeout collects
 timings without a deadline. Omitting the monitor disables instrumentation.
+Inspect `monitor.counts` for rotation states and reasons branches were
+rejected. To [benchmark the search](benchmark/README.md) on 18 fixed nets
+and verify the returned witnesses, run the following from the package root.
+
+```bash
+julia --project=. benchmark/tilings.jl > results.tsv
+```
 
 | `result.status` | Interpretation |
 | --- | --- |

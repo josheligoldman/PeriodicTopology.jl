@@ -2,7 +2,7 @@
 
 julia_version = "1.12.5"
 manifest_format = "2.0"
-project_hash = "782d404f03b48447fc062f9ed8ca7a7625ff658f"
+project_hash = "8d795fc6ff02f6121239d005380b948fde58e6ed"
 
 [[deps.ArnoldiMethod]]
 deps = ["LinearAlgebra", "Random", "StaticArrays"]

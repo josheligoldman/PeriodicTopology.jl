@@ -112,9 +112,13 @@ end
     @test interrupted[:input] > 0
     @test tiling_profile(expired) == interrupted
     m = TilingMonitor()
+    @test m.counts.rotation_states == 0
     r = tiling_search(g; monitor=m)
     @test r.status == :global_optimum
+    states = m.counts.rotation_states
+    @test states >= m.counts.complete_rotations > 0
     @test verify_tiling(g, r; monitor=m)
+    @test m.counts.rotation_states == states
     times = tiling_profile(m)
     @test all(stage -> times[stage] >= 0, (:symmetry, :rings, :orbits, :selection,
               :rotations, :reconstruction, :torus, :complex, :verification))

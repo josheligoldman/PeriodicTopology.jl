@@ -136,6 +136,10 @@ end
             actions = pt._face_actions(faces, data.symmetries)
             expected = witnesses(reference, faces, actions)
             @test witnesses(pt._rotations, faces, actions) == expected
+            if !isempty(expected)
+                @test pt._admissible_links(faces; selected=true)
+                @test pt._admissible_links(faces; selected=false)
+            end
             push!(counts, length(expected))
         end
         # qtz includes all seven choices, even those dominated by the optimum.
