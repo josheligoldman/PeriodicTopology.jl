@@ -25,6 +25,7 @@ export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidenc
 export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
 export align_complexes, merge_complexes
 export natural_tiling, tiling_search, verify_tiling, TilingResult
+export TilingMonitor, TilingTimeout, tiling_profile
 export DressSymbol, dress_symbol
 export read_cgd, read_arc, write_cgd, write_3dt
 
@@ -45,6 +46,7 @@ include("complexes/graphs.jl")
 include("complexes/alignment.jl")
 include("complexes/merge.jl")
 
+include("tilings/monitor.jl")
 include("tilings/voltage.jl")
 include("tilings/symmetry.jl")
 include("tilings/rings.jl")

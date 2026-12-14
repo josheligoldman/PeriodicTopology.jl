@@ -171,6 +171,29 @@ no solution. Both entry points accept the same optional limits.
 - The default search has no cutoff. Ring enumeration, Gröbner completion,
   rotations and group recognition can be expensive on large nets.
 
+For a cooperative wall-time deadline and exclusive stage timings, use a
+fresh monitor per graph. The deadline starts at construction and includes
+compilation, so warm up the search first for comparable measurements.
+
+```julia
+monitor = TilingMonitor(timeout=30)
+try
+    result = tiling_search(g; monitor)
+    if result.status == :global_optimum
+        @assert verify_tiling(g, result; monitor)
+    end
+catch err
+    err isa TilingTimeout || rethrow()
+    @info "Deadline reached" stage=err.stage
+end
+times = tiling_profile(monitor)
+```
+
+Timeouts unwind the search at polling points and leave the worker usable.
+Calls into external routines can overrun the budget before control returns.
+Use an external watchdog for a hard limit. Omitting the timeout collects
+timings without a deadline. Omitting the monitor disables instrumentation.
+
 | `result.status` | Interpretation |
 | --- | --- |
 | `:global_optimum` | Complete ring universe and certified optimal score |

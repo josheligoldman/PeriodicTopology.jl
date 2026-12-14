@@ -25,19 +25,26 @@ end
 
 # For a fixed two-skeleton the marked fundamental group is independent of
 # the rotations. Only run its decision procedure once, on a verified manifold.
-function _realize(faces, symmetries, torus_limit)
+function _realize(faces, symmetries, torus_limit, monitor)
     _possible_links(faces; require_planar=true) || return nothing
-    actions = _face_actions(faces, symmetries)
+    actions = _face_actions(faces, symmetries, monitor)
+    tiling_stage!(monitor, :rotations)
     result = nothing
-    _rotations(faces, actions) do succ, links
+    _rotations(faces, actions, monitor) do succ, links
+        tiling_stage!(monitor, :reconstruction)
         cells = _reconstruct(faces, actions, succ, links)
-        isnothing(cells) && return false
-        test = _torus_test(faces.net, faces.words; limit=torus_limit)
+        if isnothing(cells)
+            tiling_stage!(monitor, :rotations)
+            return false
+        end
+        tiling_stage!(monitor, :torus)
+        test = _torus_test(faces.net, faces.words; limit=torus_limit, monitor)
         if test.status != :no
             result = (; cells..., actions, faces, torus=test.certificate)
         end
         return true
     end
+    tiling_stage!(monitor, :selection)
     return result
 end
 
@@ -48,7 +55,7 @@ function _score(net, objective)
     return (; F, C=length(net.out)-length(net.edges)+F, L=-neg_length)
 end
 
-function _optimize(net, rings, orbits, symmetries, torus_limit)
+function _optimize(net, rings, orbits, symmetries, torus_limit, monitor)
     active = trues(length(rings))
     best = (0, 0)
     pending = (0, 0)
@@ -58,11 +65,12 @@ function _optimize(net, rings, orbits, symmetries, torus_limit)
     # 3C ≤ 2F with Euler gives F ≤ 3(E−V), even with divalent vertices.
     max_faces = 3 * (length(net.edges) - length(net.out))
     function search(i, upper, chosen)
+        _poll!(monitor)
         chosen <= max_faces || return
         upper > best || return
         _score(net, upper).C >= 1 || return
         if i > length(orbits)
-            candidate = _realize(_FaceSet(net, rings[active]), symmetries, torus_limit)
+            candidate = _realize(_FaceSet(net, rings[active]), symmetries, torus_limit, monitor)
             isnothing(candidate) && return
             if isnothing(candidate.torus)
                 pending = max(pending, upper)
@@ -117,7 +125,7 @@ function Base.show(io::IO, r::TilingResult)
 end
 
 """
-    tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing)
+    tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing, monitor=nothing)
 
 Optimize over fully symmetric strong-ring tilings of a connected simple lift
 with faithful crystallographic automorphism group. Work in the intrinsic
@@ -132,24 +140,30 @@ feasible tiling has been certified. See the README for witness conventions.
 already generated, the scope is global even when a cutoff was requested.
 `torus_limit` caps proof rounds per face set. Exhaustion leaves a candidate
 unresolved. Both limits default to unrestricted search.
+Supply a fresh [`TilingMonitor`](@ref) to collect timings or enforce a cooperative
+deadline. Expiry throws [`TilingTimeout`](@ref), never an infeasibility result.
 
 Statuses are `:global_optimum`, `:bounded_optimum`, `:feasible_incumbent`,
 `:infeasible` and `:unresolved`. Infeasibility is relative to `scope`.
 """
-function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing)
+function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing, monitor=nothing)
     if !isnothing(max_length)
         max_length isa Int && max_length >= 3 || throw(ArgumentError("max_length must be at least 3"))
     end
     if !isnothing(torus_limit)
         torus_limit isa Integer && torus_limit >= 0 || throw(ArgumentError("invalid torus_limit"))
     end
-    data = _tiling_symmetry(g)
+    tiling_stage!(monitor, :symmetry)
+    data = _tiling_symmetry(g, monitor)
     net = _VoltageGraph(data.graph)
-    enumeration = _strong_rings(net, max_length)
+    tiling_stage!(monitor, :rings)
+    enumeration = _strong_rings(net, max_length, monitor)
+    tiling_stage!(monitor, :orbits)
     all_faces = _FaceSet(net, enumeration.rings)
-    actions = _face_actions(all_faces, data.symmetries)
+    actions = _face_actions(all_faces, data.symmetries, monitor)
     orbits = _face_orbits(enumeration.rings, actions)
-    result = _optimize(net, enumeration.rings, orbits, data.symmetries, torus_limit)
+    tiling_stage!(monitor, :selection)
+    result = _optimize(net, enumeration.rings, orbits, data.symmetries, torus_limit, monitor)
     certificate = result.witness
     scope = enumeration.complete ? :global : :bounded
     status = if isnothing(certificate)
@@ -159,13 +173,15 @@ function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=noth
     else
         enumeration.complete ? :global_optimum : :bounded_optimum
     end
+    tiling_stage!(monitor, :complex)
     complex = isnothing(certificate) ? nothing : _tiling_complex(certificate.faces, certificate.lift)
+    tiling_stage!(monitor, :idle)
     return TilingResult(status, scope, result.score, result.upper_bound, complex, certificate,
                         data.graph, data.supercell, data.symmetries, enumeration, orbits)
 end
 
 """
-    natural_tiling(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing)
+    natural_tiling(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing, monitor=nothing)
 
 Return an optimal strong-ring tiling as a primitive `PeriodicComplex{3}`
 with ranks 1–4 for vertices, edges, faces and tiles. This uses the strong-ring

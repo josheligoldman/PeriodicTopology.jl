@@ -65,9 +65,10 @@ function _follow!(graph, u, word)
     return u
 end
 
-function _identify!(graph, u, v)
+function _identify!(graph, u, v, monitor=nothing)
     pending = [(u, v)]
     while !isempty(pending)
+        _poll!(monitor)
         a, b = pop!(pending)
         i, j = minmax(_word_root(graph, a), _word_root(graph, b))
         i == j && continue
@@ -87,13 +88,14 @@ end
 # In the limit every vertex has every transition, and every relator loops
 # at every vertex. Hence π₁ acts on the limit. Any word trivial in π₁ must
 # return to 1 there, so its endpoint is identified with 1 at a finite stage.
-function _prove_step!(graph, presentation)
+function _prove_step!(graph, presentation, monitor=nothing)
     while graph.cursor <= length(graph.rows)
         u = graph.cursor
         graph.cursor += 1
         _word_root(graph, u) == u || continue
         for r in presentation.relators
-            _identify!(graph, u, _follow!(graph, u, r))
+            _poll!(monitor)
+            _identify!(graph, u, _follow!(graph, u, r), monitor)
         end
         for i in eachindex(presentation.chords)
             _follow!(graph, u, (i,))
@@ -142,7 +144,7 @@ end
 
 # Dovetail the two one-sided tests. The number of actions per round is
 # purely a scheduling choice. Neither test can starve the other.
-function _torus_test(net::_VoltageGraph, faces::Vector{Vector{Int}}; limit=nothing)
+function _torus_test(net::_VoltageGraph, faces::Vector{Vector{Int}}; limit=nothing, monitor=nothing)
     if !isnothing(limit)
         limit isa Integer && limit >= 0 || throw(ArgumentError("invalid torus search limit"))
         iszero(limit) && return (; status=:unknown, certificate=nothing)
@@ -153,11 +155,12 @@ function _torus_test(net::_VoltageGraph, faces::Vector{Vector{Int}}; limit=nothi
     rounds = 0
     while isnothing(limit) || rounds < limit
         rounds += 1
-        if _prove_step!(graph, presentation)
+        if _prove_step!(graph, presentation, monitor)
             certificate = (; method=:cayley, presentation, rounds)
             return (; status=:yes, certificate)
         end
         for _ in 1:64
+            _poll!(monitor)
             if _obstructs_marking(images, presentation)
                 certificate = (; method=:permutation, presentation, images)
                 return (; status=:no, certificate)
@@ -170,13 +173,13 @@ end
 
 # A positive witness is a finite, deterministic proof replay. A negative
 # witness specifies the action on each original non-tree edge directly.
-function _verify_torus_certificate(net, faces, certificate)
+function _verify_torus_certificate(net, faces, certificate, monitor=nothing)
     isnothing(certificate) && return false
     presentation = _torus_presentation(net, faces)
     certificate.presentation == presentation || return false
     if certificate.method == :cayley
         graph = _CayleyGraph(length(presentation.chords))
-        return any(_ -> _prove_step!(graph, presentation), 1:certificate.rounds)
+        return any(_ -> _prove_step!(graph, presentation, monitor), 1:certificate.rounds)
     elseif certificate.method == :permutation
         images = certificate.images
         length(images) == length(presentation.chords) || return false

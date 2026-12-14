@@ -101,3 +101,23 @@ end
     @test isnothing(lift(Dict(1=>[(2,t), (2,-t)], 2=>[(1,-t), (1,t)])))
     @test lift(Dict(1=>[(2,t)], 2=>[(1,-t)])).location[2] == (1,t)
 end
+
+@testset "Cooperative tiling deadlines and stage times" begin
+    g = make_pcu_graph()
+    @test_throws ArgumentError TilingMonitor(timeout=0)
+    @test_throws ArgumentError TilingMonitor(timeout=Inf)
+    expired = TilingMonitor(timeout=1e-12)
+    @test_throws TilingTimeout tiling_search(g; monitor=expired)
+    interrupted = tiling_profile(expired)
+    @test interrupted[:input] > 0
+    @test tiling_profile(expired) == interrupted
+    m = TilingMonitor()
+    r = tiling_search(g; monitor=m)
+    @test r.status == :global_optimum
+    @test verify_tiling(g, r; monitor=m)
+    times = tiling_profile(m)
+    @test all(stage -> times[stage] >= 0, (:symmetry, :rings, :orbits, :selection,
+              :rotations, :reconstruction, :torus, :complex, :verification))
+    @test tiling_profile(m) == times
+    @test r.complex == natural_tiling(g)
+end

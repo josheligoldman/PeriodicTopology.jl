@@ -21,10 +21,11 @@ const _UNIT_STEPS = (SA[1,0,0], SA[0,1,0], SA[0,0,1])
 
 # A spanning tree in the Cayley graph gives short words for a lattice basis.
 # The lift is connected, so each unit vector is reached at finite depth.
-function _unit_words(chords, voltage)
+function _unit_words(chords, voltage, monitor)
     queue = [zero(_Offset)]
     incoming = Dict(zero(_Offset) => 0)
     for z in queue
+        _poll!(monitor)
         all(t -> haskey(incoming, t), _UNIT_STEPS) && break
         for i in chords, s in (-1, 1)
             y = z + s * voltage[i]
@@ -49,9 +50,9 @@ end
 # isomorphically onto Z^3, so the relators normally generate the voltage kernel.
 # Consequently their translates span *all* finite lifted cycles over F₂:
 # a conjugating path cancels against its reverse, leaving only a translation.
-function _voltage_relators(net::_VoltageGraph, voltage=_ring_coordinates(net))
+function _voltage_relators(net::_VoltageGraph, voltage=_ring_coordinates(net), monitor=nothing)
     chords = findall(!, net.tree)
-    units = _unit_words(chords, voltage)
+    units = _unit_words(chords, voltage, monitor)
     relations = [[units[i]; units[j]; -reverse(units[i]); -reverse(units[j])]
                  for i in 1:2 for j in i+1:3]
     for id in chords
@@ -113,8 +114,9 @@ _divides(x, y) = sum(abs, x) + sum(abs, y - x) == sum(abs, y)
 # leading term is irreducible. No lower term could cancel it.
 const _ChainBasis = Vector{Vector{Tuple{_Offset,_Chain}}}
 
-function _reduce_chain!(basis::_ChainBasis, chain::_Chain)
+function _reduce_chain!(basis::_ChainBasis, chain::_Chain, monitor=nothing)
     while !isempty(chain)
+        _poll!(monitor)
         lead = _leading(chain)
         rows = basis[lead.edge]
         i = findfirst(row -> _divides(row[1], lead.power), rows)
@@ -128,10 +130,10 @@ end
 # Buchberger completion in F₂[x₁,y₁,...,x₃,y₃]^E. Include critical pairs
 # with the inverse relations too: their reduced S-polynomial is a single
 # translate. When the leading exponent is zero this pair reduces trivially.
-function _complete_basis!(basis::_ChainBasis, generators)
+function _complete_basis!(basis::_ChainBasis, generators, monitor=nothing)
     queue = copy(generators)
     for chain in queue
-        isempty(_reduce_chain!(basis, chain)) && continue
+        isempty(_reduce_chain!(basis, chain, monitor)) && continue
         lead = _leading(chain)
         x = lead.power
         for (s, step) in zip(sign.(x), _UNIT_STEPS)
@@ -140,6 +142,7 @@ function _complete_basis!(basis::_ChainBasis, generators)
         end
         rows = basis[lead.edge]
         for (y, other) in rows
+            _poll!(monitor)
             # LCM in the six-variable ring, evaluated modulo xᵢyᵢ - 1.
             z = max.(x, y, 0) + min.(x, y, 0)
             pair = _add_translate!(_Chain(), chain, z - x)
@@ -153,11 +156,12 @@ end
 
 # Distances from each vertex representative to a lifted ball. Translation
 # then gives every distance needed to test isometry of a candidate cycle.
-function _ring_distances(net, radius)
+function _ring_distances(net, radius, monitor=nothing)
     return map(eachindex(net.out)) do root
         queue = [(root, zero(_Offset))]
         dist = Dict(first(queue) => 0)
         for (u, z) in queue
+            _poll!(monitor)
             d = dist[(u, z)]
             d == radius && break
             for id in net.out[u]
@@ -175,11 +179,12 @@ end
 # A shortcut splits a cycle into shorter cycles. Hence only isometric cycles
 # can be strong. Test each newly added vertex against the entire prefix;
 # this also forbids a repeated lifted vertex before closure.
-function _isometric_rings(net, n, distances)
+function _isometric_rings(net, n, distances, monitor=nothing)
     rings = Vector{Int}[]
     path = Vector{Tuple{Int,_Offset}}(undef, n)
     word = Vector{Int}(undef, n)
     function extend(k)
+        _poll!(monitor)
         u, z = path[k]
         for id in net.out[u]
             abs(id) < word[1] && continue
@@ -213,9 +218,9 @@ function _isometric_rings(net, n, distances)
     return rings
 end
 
-function _strong_rings(net::_VoltageGraph, max_length::Union{Int,Nothing})
+function _strong_rings(net::_VoltageGraph, max_length::Union{Int,Nothing}, monitor=nothing)
     voltage = _ring_coordinates(net)
-    relators = [_chain(net, voltage, word) for word in _voltage_relators(net, voltage)]
+    relators = [_chain(net, voltage, word) for word in _voltage_relators(net, voltage, monitor)]
     basis = [Tuple{_Offset,_Chain}[] for _ in net.edges]
     rings = Vector{Int}[]
     decisions = @NamedTuple{boundary::Vector{Int}, strong::Bool}[]
@@ -223,11 +228,11 @@ function _strong_rings(net::_VoltageGraph, max_length::Union{Int,Nothing})
     complete = false
     while isnothing(max_length) || bound < max_length
         bound += 1
-        distances = _ring_distances(net, bound ÷ 2)
+        distances = _ring_distances(net, bound ÷ 2, monitor)
         batch = _Chain[]
-        for boundary in _isometric_rings(net, bound, distances)
+        for boundary in _isometric_rings(net, bound, distances, monitor)
             chain = _chain(net, voltage, boundary)
-            strong = !isempty(_reduce_chain!(basis, chain))
+            strong = !isempty(_reduce_chain!(basis, chain, monitor))
             push!(decisions, (; boundary, strong))
             strong || continue
             push!(rings, boundary)
@@ -235,10 +240,10 @@ function _strong_rings(net::_VoltageGraph, max_length::Union{Int,Nothing})
         end
         isempty(batch) && continue
         # Equal-length cycles must all be classified against the old basis.
-        _complete_basis!(basis, batch)
+        _complete_basis!(basis, batch, monitor)
         # This stopping test gives a certified bound. Each finite relator
         # splits into simple cycles, so all will eventually reduce to zero.
-        filter!(r -> !isempty(_reduce_chain!(basis, r)), relators)
+        filter!(r -> !isempty(_reduce_chain!(basis, r, monitor)), relators)
         if isempty(relators)
             complete = true
             break

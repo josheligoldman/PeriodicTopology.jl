@@ -11,7 +11,7 @@ end
 # any normalizing automorphism acts on equilibrium positions as p ↦ A*p + t,
 # with the same A as on voltages. This gives a finite set of possible A even
 # when stars are planar or sites coincide. All computations are rational.
-function _point_bases(g, pos)
+function _point_bases(g, pos, monitor=nothing)
     steps = unique([pos[x.v] + x.ofs - pos[u] for u in vertices(g) for x in neighbors(g, u)])
     filter!(!iszero, steps)
     # A permutes the steps and so preserves this positive definite metric.
@@ -34,6 +34,7 @@ function _point_bases(g, pos)
     for u in images(a), v in images(b)
         inner(u, v) == ab || continue
         for w in images(c)
+            _poll!(monitor)
             inner(u, w) == ac && inner(v, w) == bc || continue
             A = hcat(u, v, w) * inverse
             all(isinteger, A) && abs(det(A)) == 1 && push!(bases, Int.(A))
@@ -53,7 +54,7 @@ end
 
 # A fractional position and degree give a candidate list, never a license to
 # merge vertices. Check every directed voltage equation as its ends become known.
-function _lift_symmetry(g, pos, sites, A, t; skip_identity=false)
+function _lift_symmetry(g, pos, sites, A, t; skip_identity=false, monitor=nothing)
     image = zeros(Int, nv(g))
     used = falses(nv(g))
     choices = Vector{Vector{Int}}(undef, nv(g))
@@ -85,6 +86,7 @@ function _lift_symmetry(g, pos, sites, A, t; skip_identity=false)
         end
     end
     function complete(i)
+        _poll!(monitor)
         i > length(pending) && return !skip_identity || image != vertices(g)
         u = pending[i]
         for v in choices[u]
@@ -101,32 +103,32 @@ end
 # In a faithful crystallographic action the centralizer of the lattice is
 # torsion-free. A nonidentity permutation with A = I and t = 0 contradicts
 # this premise, since a power fixes every lifted vertex.
-function _check_symmetry_kernel(g, pos, sites)
+function _check_symmetry_kernel(g, pos, sites, monitor=nothing)
     length(sites) == nv(g) && return
-    kernel = _lift_symmetry(g, pos, sites, SMatrix{3,3,Int}(I), zero(first(pos)); skip_identity=true)
+    kernel = _lift_symmetry(g, pos, sites, SMatrix{3,3,Int}(I), zero(first(pos)); skip_identity=true, monitor)
     isnothing(kernel) || throw(ArgumentError("a nontrivial finite symmetry commutes with translations"))
 end
 
-function _tiling_symmetry(g::PeriodicGraph{3})
+function _tiling_symmetry(g::PeriodicGraph{3}, monitor=nothing)
     nv(g) > 0 || throw(ArgumentError("empty net"))
     # _reduce verifies connectivity of the lift and exhausts fractional
     # translations. Check the original kernel too if the cell changed.
     graph, supercell, positions = _reduce(g)
     if graph !== g
         original = [Rational{BigInt}.(p) for p in _positions(g)]
-        _check_symmetry_kernel(g, original, _symmetry_sites(g, original))
+        _check_symmetry_kernel(g, original, _symmetry_sites(g, original), monitor)
     end
     pos = [Rational{BigInt}.(p) for p in positions]
     sites = _symmetry_sites(graph, pos)
-    _check_symmetry_kernel(graph, pos, sites)
+    _check_symmetry_kernel(graph, pos, sites, monitor)
 
     # In the primitive cell any two lifts with equal A differ by a lattice
     # translation. The position of the first vertex determines t modulo Z³.
     symmetries = _NetSymmetry[]
-    for A in _point_bases(graph, pos)
+    for A in _point_bases(graph, pos, monitor)
         for (d, t) in keys(sites)
             d == degree(graph, 1) || continue
-            lift = _lift_symmetry(graph, pos, sites, A, t)
+            lift = _lift_symmetry(graph, pos, sites, A, t; monitor)
             isnothing(lift) && continue
             push!(symmetries, lift)
             break

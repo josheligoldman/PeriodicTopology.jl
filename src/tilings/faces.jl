@@ -82,7 +82,7 @@ function _match_face!(images, faces, f, mapped, target, symmetry)
     error("could not match an image of a simple polygon")
 end
 
-function _face_actions(faces, symmetries)
+function _face_actions(faces, symmetries, monitor=nothing)
     lookup = Dict(w => i for (i, w) in enumerate(faces.words))
     actions = _FaceAction[]
     for symmetry in symmetries
@@ -90,6 +90,7 @@ function _face_actions(faces, symmetries)
         images = zeros(Int, length(faces.occurrences))
         face_map = _FaceImage[]
         for (f, word) in enumerate(faces.words)
+            _poll!(monitor)
             mapped = [sign(id)*edge_map[abs(id)] for id in word]
             target = lookup[_ring_key(mapped)]
             push!(face_map, _match_face!(images, faces, f, mapped, target, symmetry))

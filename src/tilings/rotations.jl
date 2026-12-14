@@ -95,11 +95,12 @@ end
 
 # Enumerate circular orders directly as successor bijections. Returning true
 # from visit stops only this face set's search.
-function _rotations(visit, faces, actions)
+function _rotations(visit, faces, actions, monitor=nothing)
     succ = zeros(Int, length(faces.occurrences))
     pred = copy(succ)
     trail = Int[]
     function extend(i)
+        _poll!(monitor)
         r = findnext(iszero, succ, i)
         if isnothing(r)
             links = _spherical_links(faces, succ, pred)
