@@ -1,10 +1,12 @@
-@testset "Cubic strong-ring tiling" begin
+@testset "Cubic cap tiling" begin
     g = make_pcu_graph()
     result = tiling_search(g)
     @test result isa TilingResult
     @test result.status == :global_optimum
+    @test result.ties_complete
+    @test only(result.solutions).complex == result.complex
     @test length(sprint(show, result)) < 100
-    @test result.score == result.upper_bound == (F=3, C=1, L=12)
+    @test result.score == result.upper_bound == (F=3, C=1)
     @test verify_tiling(g, result)
     witness = result.certificate
     @test length(witness.actions) == length(witness.tile_maps) == 48
@@ -47,11 +49,11 @@ end
     # bcu has two strong-ring orbits. Taking both gives a nonplanar link.
     # qtz has 18 rings, with different lengths. Its winning set mixes both.
     cases = [
-        ("bcu", "3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 1 1", 12, (6,3,24)),
-        ("dia", "3 1 2 0 0 0 1 2 0 0 1 1 2 0 1 0 1 2 1 0 0", 4, (4,2,24)),
-        ("fcu", "3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 0 1 1 1 1 1 0 1 1 1 1 1", 8, (8,3,24)),
-        ("qtz", "3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 2 3 -1 -1 -1 2 3 0 0 -1", 18, (6,3,42)),
-        ("srs", "3 1 2 0 0 0 1 3 0 0 0 1 4 0 0 0 2 3 1 0 0 2 4 0 -1 0 3 4 0 0 -1", 6, (6,4,60)),
+        ("bcu", "3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 1 1", 12, (6,3)),
+        ("dia", "3 1 2 0 0 0 1 2 0 0 1 1 2 0 1 0 1 2 1 0 0", 4, (4,2)),
+        ("fcu", "3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 0 1 1 1 1 1 0 1 1 1 1 1", 8, (8,3)),
+        ("qtz", "3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 2 3 -1 -1 -1 2 3 0 0 -1", 18, (6,3)),
+        ("srs", "3 1 2 0 0 0 1 3 0 0 0 1 4 0 0 0 2 3 1 0 0 2 4 0 -1 0 3 4 0 0 -1", 6, (6,4)),
     ]
     for (name, key, count, objective) in cases
         @testset "$name" begin
@@ -70,7 +72,7 @@ end
     # vertices with four parallel edges, all of which must be retained.
     g = PeriodicGraph("3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 1 4 0 0 0 1 4 0 0 1")
     r = tiling_search(g)
-    @test r.score == (F=3, C=1, L=24)
+    @test r.score == (F=3, C=1)
     @test verify_tiling(g, r)
     @test length.(r.certificate.links) == [8,4,4,4]
     @test all(region -> length(region) == 2, r.certificate.links[2])
@@ -82,13 +84,14 @@ end
     @test_throws ArgumentError tiling_search(g; torus_limit=-1)
     short = tiling_search(g; max_length=3)
     @test short.status == :infeasible && short.scope == :bounded
-    @test isnothing(short.complex) && isnothing(short.score)
+    @test isempty(short.solutions) && isnothing(short.complex) && isnothing(short.score)
     @test_throws ArgumentError natural_tiling(g; max_length=3)
     @test tiling_search(g; max_length=4).status == :global_optimum
     unresolved = tiling_search(g; torus_limit=0)
     @test unresolved.status == :unresolved
+    @test !unresolved.ties_complete && isempty(unresolved.solutions)
     @test isnothing(unresolved.complex)
-    @test unresolved.upper_bound == (F=3, C=1, L=12)
+    @test unresolved.upper_bound == (F=3, C=1)
     @test_throws ErrorException natural_tiling(g; torus_limit=0)
     pendant = PeriodicGraph(string(g) * " 1 2 0 0 0")
     none = tiling_search(pendant)
@@ -116,7 +119,8 @@ end
     r = tiling_search(g; monitor=m)
     @test r.status == :global_optimum
     states = m.counts.rotation_states
-    @test states >= m.counts.complete_rotations > 0
+    @test states > 0
+    @test m.counts.complete_rotations > 0
     @test verify_tiling(g, r; monitor=m)
     @test m.counts.rotation_states == states
     times = tiling_profile(m)

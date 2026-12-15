@@ -4,18 +4,31 @@
 # For each write_3dt block, WebGavrog produced the expected tables from
 # canonical(minimal(handlers.processCGD(block).cover)), iterating elements().
 @testset "WebGavrog reference symbols" begin
+    pt = PeriodicTopology
     path = joinpath(@__DIR__, "fixtures", "webgavrog.txt")
     cases = split(strip(replace(read(path, String), "\r\n" => "\n")), "\n\n")
-    @test length(cases) == 60
-    for block in cases
+
+    # The external tables describe specific complexes. Freeze their input
+    # independently of future optimizer choices. At PeriodicTopology 266f11b,
+    # tiling_search(graph; max_length=12, torus_limit=2000) gave each row:
+    # name, semicolon-separated certificate.faces.words, certificate.successor.
+    inputs = joinpath(@__DIR__, "fixtures", "webgavrog_inputs.tsv")
+    records = readlines(inputs)
+    @test length(cases) == length(records) == 60
+    for (block, record) in zip(cases, records)
         lines = split(block, '\n')
         name, key = lines[1:2]
         @testset "$name" begin
             expected = stack(row -> parse.(Int, split(row)), lines[3:end]; dims=1)
             graph = PeriodicGraph{3}(String(key))
-            result = tiling_search(graph; max_length=12, torus_limit=2000)
-            @test result.status == :global_optimum
-            symbol = dress_symbol(result.complex)
+            label, words, rotation = split(record, '\t')
+            @test label == name
+            net = pt._VoltageGraph(pt._tiling_symmetry(graph).graph)
+            faces = pt._FaceSet(net, [parse.(Int, split(w)) for w in split(words, ';')])
+            succ = parse.(Int, split(rotation))
+            @test pt._valid_rotations(faces, succ)
+            lift = pt._lift_sides(pt._side_graph(faces, succ))
+            symbol = dress_symbol(pt._tiling_complex(faces, lift))
             @test isvalid(symbol)
             @test symbol.s == expected[:, 1:4]
             @test symbol.m == expected[:, 5:7]

@@ -1,8 +1,10 @@
-# Optimal strong-ring tilings
+# Optimal cap tilings
 
-The construction follows *Exact Topological Construction of Optimal Strong-Ring
-Tilings*. The package computes the primitive cell and the full point quotient
-under the crystallographic assumptions in the specification. All certificates
+Work in the intrinsic primitive cell of a connected simple three-periodic lift
+with faithful crystallographic action. Faces are globally strong lifted cycles
+selected in whole symmetry families. Each tile must be an embedded ball with
+spherical boundary, with two sides per disk and marked three-torus quotient.
+Closed cells may intersect in a disconnected subcomplex. All certificates
 refer to that primitive presentation.
 
 ## Finite search in the infinite graph
@@ -41,8 +43,9 @@ bound in the appendix and can stop much earlier.
 
 ## Reconstruction and optimality
 
-The objective is lexicographic in (F, −L) because C = V − E + F for every
-feasible quotient. A tile must have at least three faces. Two disks making a
+Maximize F, the number of selected face translation classes, subject to
+cap eligibility. A family contributes its full cardinality. Euler gives
+C = V − E + F for the tile count of every valid quotient. A tile must have at least three faces. Two disks making a
 sphere would have the same boundary, which is prohibited. Thus 3C ≤ 2F and
 F ≤ 3(E − V). Every valid rotation of a fixed set has the same score.
 
@@ -175,10 +178,9 @@ vertex rules out pinches. The tile corners must correspond bijectively to the
 regions of the vertex links. Finally every symmetry must transport all face
 sides of each tile to the same translated tile.
 
-### Why one witness suffices
+### Why one witness suffices for ordinary validity
 
-This step relies on the single-witness argument for the current tiling
-definition. If a valid tiling exists, the marked fundamental group of its
+This step concerns ordinary validity before applying the cap rule. If a valid tiling exists, the marked fundamental group of its
 two-skeleton is ℤ³. Any compatible spherical rotation then gives a
 three-thickening with this same group, hence a three-torus with open balls
 removed. In the marked cover, the finite boundary spheres generate the
@@ -193,12 +195,144 @@ the rank and the Euler count of regions are fixed, so this holds for every
 compatible rotation. Biconnectivity makes each region boundary simple.
 Together these conditions exclude repeated attachments in a lifted tile.
 
-Thus a conclusive failure rejects that face set. A bounded torus test that
-runs out of proof rounds still leaves an open decision. Different witnesses
-can have different incidences. For example the two optimal rotations of
-`rht-x` both give 11 tiles, but their largest tiles have 24 and 12 faces.
-The argument permits disconnected intersections of closed cells and does
-not address any additional rotation-dependent objective.
+This argument concerns a fixed two-skeleton. A conclusive reconstruction
+failure excludes it. Exhausting a proof budget leaves an open decision.
+Different compatible orders can have different caps and tile incidences.
+
+### The insertion argument for supersets
+
+Suppose A is valid and U contains A and has compatible spherical orders.
+Restrict the orders to A. Its connected links remain spherical. By the
+fixed-set argument these orders realize A. Inserting one additional disk
+follows prescribed sectors around a simple lifted rim. Each new link arc lies
+inside one existing region, so consecutive sectors belong to the same lifted
+tile. The rim lies on that tile sphere. Push the disk into the ball to split
+it into two balls. The remaining arcs prescribe noncrossing subdivisions.
+Repeat in each parent and its translates. Each finite parent has finitely
+many candidate rims. The final orders determine side gluings and restore all
+symmetries, regardless of insertion sequence. The marking survives.
+
+Consequently a conclusive ordinary failure of a compatible U closes all its
+subsets under these assumptions. A finite permutation obstruction also
+survives deletion of face relators. A failed cap test has neither implication.
+
+### All compatible orders
+
+Synchronization retains signed flip components and live bond components.
+Each projection intersection glues opposite orders along a labeled cut.
+Restricting a joint embedding to either side recovers its input order, and
+gluing any matching pair realizes that common order. Refinement records
+each eliminated bond as a projection on newer variables. Reading these
+definitions in reverse ID order recovers the original sectors. Shared
+choices occur only once. A flip component has two root signs and a bond
+component is determined by its root cycle and the signed transport maps.
+
+The iterator tries each free successor at the root, propagating the signed
+generators until closed. Only inconsistent assignments, proper subcycles,
+and partial orders forcing an already observed removable cap can be discarded.
+The first active component fixes simultaneous reversal. Reversing other
+independent components remains a real choice. Each component that affects
+an original order can be recovered by collapsing its incident subtrees.
+Tests compare whole successor sets to direct sector enumeration.
+
+### Removing families and testing caps
+
+Delete entire families by skipping their occurrences in the existing cyclic
+orders, preserving the net. On the quotient dual multigraph the deleted
+edges must form a forest, including no loops or parallel cycles. Euler
+requires exactly one fewer tile per removed disk. Within each tree lift
+all tiles from one root, crossing from a side at offset p to its mate at q
+by shift p−q. Every shared vertex must belong to each disk on the path
+between the tiles. Count the union of translated tile vertices and compare
+with the sum of tile vertex counts minus deleted rim lengths. Each present
+vertex contributes its number of restricted forest components to the latter,
+so equality detects exactly the forbidden contacts.
+
+Tree gluing along disks gives balls. The path condition prevents further
+vertex identifications, and chordlessness excludes additional shared edges
+or surviving internal faces. For a single family, transitivity of the edges
+and existence of a leaf force a star or pair. Scan one representative star
+for extra center or sibling contacts, batching expensive intersections by
+tile pair and relative shift. Verification uses the general forest check.
+
+At every corner of one signed side, sum the regular angles of its tile's
+other incident faces. A cap requires strict inequality below 180° everywhere
+on that side. A two-dart region always passes. For three darts, the other
+two polygons must be (3,3), (3,4) or (3,5) up to exchange. Longer regions fail.
+This gives a single scan of 2M darts. A cap is forbidden exactly when its
+family can be removed. Verification independently sums exact angles.
+
+### Validity intervals and reusable exclusions
+
+For valid A contained in valid U, any realization of U restricts to a valid
+A. In the lift a removed disk d has rim bounding a finite binary A-chain b.
+The cycle d+b bounds finitely many U-tiles. Among removed disks only d
+crosses this finite cut. A dual quotient cycle through d would lift to a
+cycle or a doubly infinite path crossing the cut once, both impossible.
+For each vertex outside d, the corners of b there form an even link
+subgraph. Adding whole A-tile boundaries from its region decomposition
+removes the vertex from b. All U-tiles through that vertex now have the
+same cut color, giving the path condition. Both tests pass to subforests.
+
+Thus a failed inherited deletion excludes its subsets. Removability depends
+only on the selected mask, while cap sides depend on the order. All protected
+families are mandatory below this parent. Only a successful *joint* deletion
+certifies that the protected set alone is valid.
+
+A cap surviving a legal merge was capped before the merge. For the strength
+argument, group consecutive rim edges by neighboring polygon on the coarse
+cap. At a change the two neighbors share a spoke and one is triangular,
+the other at most pentagonal. A triangular run has one edge by chordlessness.
+A deleted disk touching the rim must follow a rim edge because the graph
+survives and a coarse corner has at most three edges. A maximal shared
+segment of m edges spans b ≤ m complete runs between spokes. Adding their
+polygons modulo two replaces the segment and spokes by a walk of length
+at most 2 ceil(b/2) ≤ m+1, since nontriangular runs cannot be consecutive.
+A deleted disk of length six or more would thus be generated by shorter
+cycles. At a fine three-edge corner the triangle must persist by
+chordlessness and any new neighbor has length at most five. Two-edge
+corners already pass. This proves persistence in the refinement direction.
+
+A valid mask with no eligible order now excludes all supersets. Restrict
+any larger valid realization to that mask. An offending family is removable
+upstairs by the interval argument and its cap persists. A single bad order
+is insufficient. Forced corner regions or a tetrahedron with a certified
+connected exterior can sometimes resolve the question without exhausting
+the iterator. Forced tetrahedron omissions are scoped to the certified
+interval. Partial sector clauses apply only to one mask.
+
+### Conflict search and cost
+
+Each node requires I and allows U. Check coverage, connected links without
+articulation, and Euler bounds. Binary edge parity columns augmented by
+the xy, xz, yz areas along the voltage paths must have rank at least
+E−V+1. The edge part has rank E−V−2 for a marked torus and two-cycles
+supply the three independent coordinate areas. A failed rank test excludes
+subsets but does not certify a rotation conflict.
+
+For shrinking, test P = L ∧ (¬B ∨ R), where L tests component-wise
+planarity, B checks coverage and biconnectivity, and R is synchronized
+spherical feasibility. P is hereditary since planarity restricts and B
+persists under additions. Incomplete planar masks pass P. Minimize either
+a failure of P or a valid all-order cap failure by probing each member,
+including required ones. A failed inherited deletion cannot hide a valid
+subset. A passing order excludes every contained valid cap conflict.
+
+For a minimal conflict D, branch on the first omitted member of D minus I.
+Require every preceding member. Empty optional support closes a branch
+and singleton support forces an omission. Pack disjoint optional supports
+and subtract the cheapest deletion in each from F(U). Defer equal bounds
+until the common score search finishes. Enumerate tied orders only on
+winning masks. Keys record unsigned global face IDs and relative translations
+on each tile, preserving multiplicity. Compare different input labelings
+only after transporting them to common labels.
+
+With k families appearing in either kind of minimal conflict, maximum width
+h ≥ 2, the selection tree has O*(βₕᵏ) nodes, where the sum of βₕ to powers
+−1 through −h is one. This excludes up to r shrink probes per conflict,
+possibly exponential order traversal, marked group recognition and output.
+Unit conflicts only propagate. The O(MΔ) synchronization target above covers
+a first order. It gives no bound on the number of alternatives.
 
 ## The marked three-torus
 
@@ -238,7 +372,11 @@ This tests the group itself. First homology alone cannot certify the torus.
   and corners. These fields are all under `certificate`.
 - `actions` and `tile_maps` follow the order of `result.symmetries`. They
   retain the edge, face, occurrence and translated tile images.
-- `torus` records the presentation and the rounds for deterministic proof
-  replay. `verify_tiling(g, result)` rebuilds the witness from its boundary
-  words, successor permutation and torus proof. It verifies feasibility and
-  the returned score. To check the optimality claim, repeat the search.
+- Direct certificates include a positive Cayley proof in `torus`.
+  Inherited certificates reference a directly verified `ancestor` and a
+  `removed` family mask. Replay checks the ancestor, forest and restricted
+  order before checking the submitted eligible order. `capped` records
+  whether either side of each local disk is capped.
+- `verify_tiling(g, result)` checks all solutions and rejects duplicate
+  boundary keys. It checks eligibility and scores independently. Global
+  optimality and completeness of ties still require search.

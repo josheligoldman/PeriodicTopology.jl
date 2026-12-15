@@ -87,28 +87,8 @@ end
     end
 end
 
-@testset "Rotation feasibility and single-witness reconstruction" begin
+@testset "Rotation feasibility and fixed-mask reconstruction" begin
     pt = PeriodicTopology
-    # Enumerate with only the original symmetry and subcycle checks. Copying
-    # each branch also makes the reference independent of the undo logic.
-    function reference(visit, faces, actions)
-        function extend(succ, pred)
-            r = findfirst(iszero, succ)
-            if isnothing(r)
-                links = pt._spherical_links(faces, succ, pred)
-                isnothing(links) || visit(succ, links)
-                return
-            end
-            for q in faces.incident[abs(faces.occurrences[r].edge)]
-                (r == q || !iszero(pred[q])) && continue
-                s, p = copy(succ), copy(pred)
-                RotationReference._force_sector!(s, p, Int[], faces, actions, r, q) && extend(s, p)
-            end
-        end
-        succ = zeros(Int, length(faces.occurrences))
-        extend(succ, copy(succ))
-    end
-
     function witnesses(search, faces, actions)
         found = Set{Tuple}()
         search(faces, actions) do succ, links
@@ -136,11 +116,11 @@ end
             faces = pt._FaceSet(net, rings[ids])
             pt._possible_links(faces; require_planar=true) || continue
             actions = pt._face_actions(faces, data.symmetries)
-            expected = witnesses(reference, faces, actions)
+            expected = witnesses(RotationReference.orders, faces, actions)
             @test witnesses(RotationReference._rotations, faces, actions) == expected
             if pt._admissible_links(faces; selected=true)
                 spherical = Set{Tuple}()
-                reference(faces, actions) do succ, links
+                RotationReference.orders(faces, actions) do succ, links
                     push!(spherical, Tuple(succ))
                 end
                 result = pt._rotation(faces, actions)
@@ -148,6 +128,15 @@ end
                 if !isnothing(result)
                     @test Tuple(result.succ) in spherical
                     @test isempty(expected) || Tuple(result.succ) in expected
+                    # Undo the iterator's simultaneous-reversal quotient
+                    # before comparing to the directed sector oracle.
+                    actual = Set{Tuple}()
+                    state = pt._rotation_state(faces, actions)
+                    pt._each_rotation(state) do succ, _
+                        push!(actual, Tuple(succ), Tuple(invperm(succ)))
+                        return false
+                    end
+                    @test actual == spherical
                 end
             end
             if !isempty(expected)
@@ -160,30 +149,31 @@ end
         @test sort(counts) == (name == "qtz" ? [0, 0, 0, 0, 0, 0, 2] : [2])
     end
 
-    # Two inequivalent optima for the same face set, each with its global
-    # reversal. Check the single-witness claim without either tile filter.
+    # Both historical masks use the whole catalogue. These are fixed-mask
+    # rotation regressions, independent of whether either order passes caps.
     for line in eachline(joinpath(@__DIR__, "fixtures", "rotation_ties.tsv"))
         name, key = split(line, '\t')
         @testset "Tied rotations on $name" begin
             g = PeriodicGraph(key)
-            result = tiling_search(g)
-            @test result.status == :global_optimum && verify_tiling(g, result)
-            (; faces, actions, successor) = result.certificate
+            data = pt._tiling_symmetry(g)
+            net = pt._VoltageGraph(data.graph)
+            faces = pt._FaceSet(net, pt._strong_rings(net, nothing).rings)
+            actions = pt._face_actions(faces, data.symmetries)
+            @test length(faces.words) == (name == "vbe" ? 16 : 32)
             orders = Set{Tuple}()
             symbols = Set{DressSymbol}()
-            reference(faces, actions) do succ, links
+            RotationReference.orders(faces, actions) do succ, links
                 push!(orders, Tuple(succ))
                 cells = pt._reconstruct(faces, actions, succ, links)
                 @test !isnothing(cells)
                 complex = pt._tiling_complex(faces, cells.lift)
-                @test length(cells.lift.tiles) == result.score.C
+                @test length(cells.lift.tiles) == (name == "vbe" ? 4 : 11)
                 push!(symbols, dress_symbol(complex))
             end
             @test length(orders) == 4
             @test length(symbols) == 2
-            @test Tuple(successor) in orders
             @test witnesses(RotationReference._rotations, faces, actions) == orders
-            @test pt._rotation(faces, actions).succ == successor
+            @test Tuple(pt._rotation(faces, actions).succ) in orders
         end
     end
 end

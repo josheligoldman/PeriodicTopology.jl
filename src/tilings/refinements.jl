@@ -228,13 +228,15 @@ end
 # The remaining projections are free stars. Their arbitrary branch
 # variables can now be identified across the entire graph in one pass.
 function _finish_orders(s, orbits, monitor=nothing)
-    flips = _orientations(s)
-    isnothing(flips) && return nothing
+    orientations = _flip_components(s, monitor)
+    isnothing(orientations) && return nothing
+    flips, groups = orientations
     live = findall(isnothing, s.replacements)
     index = zeros(Int, length(s.degrees))
     index[live] = eachindex(live)
     relations = _OrderRelation[]
     for (i, orbit) in enumerate(orbits)
+        _poll!(monitor)
         s.queued[i] && continue
         root = _expose(s, first(orbit.members))
         @assert _free_star(root.tree)
@@ -252,15 +254,17 @@ function _finish_orders(s, orbits, monitor=nothing)
             push!(relations, _OrderRelation(src, src, inverse[perm[labels]], ε))
         end
     end
-    solved = _bond_orders(s.degrees[live], relations, monitor)
+    solved = _bond_components(s.degrees[live], relations, monitor)
     isnothing(solved) && return nothing
+    first_orders, bonds = solved
     orders = Vector{Vector{Int}}(undef, length(s.degrees))
-    orders[live] = solved
+    orders[live] = first_orders
     for i in reverse(eachindex(orders))
+        _poll!(monitor)
         p = s.replacements[i]
         isnothing(p) || (orders[i] = _read_order(p, flips, orders))
     end
-    return (; flips, orders)
+    return (; flips, orders, groups, bonds, live, replacements=s.replacements)
 end
 
 function _synchronize!(s, orbits, monitor=nothing)

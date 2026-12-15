@@ -144,9 +144,23 @@ function _circle_order(d::Int, generators::Vector{_SignedPermutation}, monitor=n
     return nothing
 end
 
+struct _BondComponent
+    members::Vector{Int}
+    maps::Vector{Vector{Int}}
+    signs::Vector{Int}
+    generators::Vector{_SignedPermutation}
+end
+
+function _transport_circle!(orders, component, circle)
+    for (u, image, ε) in zip(component.members, component.maps, component.signs)
+        orders[u] = image[circle]
+        ε == -1 && reverse!(orders[u])
+    end
+end
+
 # Transport root labels along a spanning tree. Every non-tree relation
 # closes a walk and thus prescribes a signed permutation on the root.
-function _bond_orders(degrees::Vector{Int}, relations::Vector{_OrderRelation}, monitor=nothing)
+function _bond_components(degrees, relations, monitor)
     incident = [Int[] for _ in degrees]
     for (i, r) in enumerate(relations)
         degrees[r.src] == degrees[r.dst] || throw(ArgumentError("unequal bond degrees"))
@@ -158,7 +172,9 @@ function _bond_orders(degrees::Vector{Int}, relations::Vector{_OrderRelation}, m
     signs = zeros(Int, length(degrees))
     maps = Vector{Vector{Int}}(undef, length(degrees))
     orders = similar(maps)
+    components = _BondComponent[]
     for root in eachindex(degrees)
+        _poll!(monitor)
         iszero(signs[root]) || continue
         d = degrees[root]
         maps[root], signs[root] = collect(1:d), 1
@@ -179,14 +195,76 @@ function _bond_orders(degrees::Vector{Int}, relations::Vector{_OrderRelation}, m
         end
         order = _circle_order(d, generators, monitor)
         isnothing(order) && return nothing
-        for u in component
-            orders[u] = maps[u][order]
-            signs[u] == -1 && reverse!(orders[u])
-        end
+        choices = _BondComponent(component, maps[component], signs[component], generators)
+        push!(components, choices)
+        _transport_circle!(orders, choices, order)
     end
     for r in relations
         _transports_order(orders[r.src], orders[r.dst], r.perm, r.sign) ||
             error("inconsistent reconstructed bond orders")
     end
-    return orders
+    return orders, components
+end
+
+function _bond_orders(degrees::Vector{Int}, relations::Vector{_OrderRelation}, monitor=nothing)
+    solved = _bond_components(degrees, relations, monitor)
+    return isnothing(solved) ? nothing : first(solved)
+end
+
+# Enumerate only at a component root. Each sector forces its entire orbit
+# under the signed generators. The trail doubles as a propagation queue.
+function _each_circle(visit, d, generators, monitor=nothing)
+    succ = zeros(Int, d)
+    pred = zeros(Int, d)
+    trail = Int[]
+    function assign(x, y)
+        succ[x] == y && return true
+        iszero(succ[x]) && iszero(pred[y]) || return false
+        succ[x], pred[y] = y, x
+        push!(trail, x)
+        # A closed cycle cannot accept any more darts.
+        v = y
+        while v != x && !iszero(v)
+            v = succ[v]
+        end
+        return v != x || length(trail) == d
+    end
+    function propagate(start)
+        i = start
+        while i <= length(trail)
+            _poll!(monitor)
+            x = trail[i]
+            y = succ[x]
+            for (p, ε) in generators
+                (ε == 1 ? assign(p[x], p[y]) : assign(p[y], p[x])) || return false
+            end
+            i += 1
+        end
+        return true
+    end
+    function extend(start)
+        r = findnext(iszero, succ, start)
+        if isnothing(r)
+            order = ones(Int, d)
+            for i in 2:d
+                order[i] = succ[order[i-1]]
+            end
+            all(g -> _transports_order(order, order, g...), generators) ||
+                error("inconsistent root circle")
+            return visit(order)
+        end
+        depth = length(trail)
+        for q in eachindex(pred)
+            _poll!(monitor)
+            iszero(pred[q]) || continue
+            assign(r, q) && propagate(depth+1) && extend(r+1) && return true
+            while length(trail) > depth
+                x = pop!(trail)
+                pred[succ[x]] = 0
+                succ[x] = 0
+            end
+        end
+        return false
+    end
+    return extend(1)
 end

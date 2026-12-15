@@ -1,4 +1,4 @@
-"""Periodic graphs, optimal strong-ring tilings and embedded complexes."""
+"""Periodic graphs, optimal cap tilings and embedded complexes."""
 module PeriodicTopology
 
 using Graphs: nv, ne, vertices, edges, neighbors, degree, add_edge!, has_edge
@@ -61,6 +61,9 @@ include("tilings/rotations.jl")
 include("tilings/links.jl")
 include("tilings/tiles.jl")
 include("tilings/torus.jl")
+include("tilings/coarsening.jl")
+include("tilings/caps.jl")
+include("tilings/conflicts.jl")
 include("tilings/search.jl")
 include("tilings/verify.jl")
 

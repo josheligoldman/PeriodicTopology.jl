@@ -41,13 +41,19 @@ function _align!(s, a, b)
     return true
 end
 
-function _orientations(s)
+# The signs are relative to the first flip in each connected component.
+# Taking all roots positive gives a first witness; changing one root changes
+# precisely the signs in its component.
+function _flip_components(s, monitor)
     value = zeros(Int, length(s.flips))
+    components = Vector{Int}[]
     for root in eachindex(value)
         iszero(value[root]) || continue
         value[root] = 1
         queue = [root]
+        push!(components, queue)
         for v in queue, w in s.flips[v]
+            _poll!(monitor)
             expected = value[v]*sign(w)
             if iszero(value[abs(w)])
                 value[abs(w)] = expected
@@ -57,7 +63,7 @@ function _orientations(s)
             end
         end
     end
-    return value
+    return value, components
 end
 
 # ports[v] lists the real edge IDs in dart-label order. Empty lists skip

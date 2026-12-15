@@ -119,6 +119,7 @@ end
 # action in the numbering of this selection, including cyclic shifts and
 # repeated occurrences of a translated edge in the same polygon.
 function _restrict_actions(universe, actions, selected, ids, index)
+    fill!(index, 0)
     index[ids] = eachindex(ids)
     result = _FaceAction[]
     for a in actions
@@ -127,6 +128,7 @@ function _restrict_actions(universe, actions, selected, ids, index)
         for (i, f) in enumerate(ids)
             image = a.faces[f]
             j = index[image.face]
+            iszero(j) && error("selected families are not symmetry closed")
             push!(images, _FaceImage(j, image.orientation, image.shift))
             shift = first(selected.ranges[j]) - first(universe.ranges[image.face])
             for (r, old) in zip(selected.ranges[i], universe.ranges[f])

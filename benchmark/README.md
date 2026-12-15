@@ -12,16 +12,61 @@ The first argument is the cooperative deadline in seconds per graph
 keys separated by a tab. Both fixtures are self-contained. See the
 [source notes](../NOTICE.md#tiling-benchmarks) for provenance.
 
-The driver warms up on the cubic net, times each search and independently
-checks each returned certificate outside the deadline. It reports status,
-the interrupted stage, score (F, C, L), exclusive stage times and search
-counters. The current solver counts a rotation state for each fixed-face
-problem and each synchronization orbit removed from the queue.
-`complete_rotations` counts returned planar witnesses, at most one per
-face selection. Earlier solvers counted recursive calls, so their state
-counts are not directly comparable. Timeouts record work up to the deadline.
+An optional third argument sets the number of repetitions (default 1).
+Every run measures both one representative and all optimum boundaries.
+The driver warms up on the cube, the cap and rotation fixtures and bcu,
+then verifies every solution outside the deadline. It reports status,
+timeout stage, (F, C), tie completeness, exclusive stage times, allocated
+bytes and counters. Allocated bytes count cumulative allocations by the
+search, distinct from peak resident memory.
 
-## Synchronized rotation solver
+Compare branch nodes with conflict shrink probes and complete orders.
+A small node count can still hide substantial work proving that every
+order violates a cap. A cooperative timeout records only work seen up
+to interruption. These samples do not estimate full dataset throughput.
+
+For a separate selection-only scaling check run
+
+```bash
+julia --project=. benchmark/stacks.jl 10 3
+```
+
+This times the selection of a single winner on prevalidated close-packed
+stacks of periods 12, 24, 48 and 96. It excludes graph processing, full
+mask certification and result replay. Each period p has 4p families and
+should yield p+6 tiles.
+
+## Cap solver measurements
+
+Two local repetitions with Julia 1.12.5 on Apple Silicon (arm64 Darwin),
+after warmup. Times include timeouts. Peak allocation here is the largest
+cumulative allocation for a single timed search in the two runs.
+
+| Nets | Limit | Mode | Certified optima | Infeasible | Timeouts | Seconds per suite | Peak allocation |
+| ---: | ---: | --- | --- | --- | --- | --- | ---: |
+| 18 | 2 s | one | 15 / 15 | 2 / 2 | 1 / 1 | 3.12 / 3.20 | 4.00 GB |
+| 18 | 2 s | all | 15 / 15 | 2 / 2 | 1 / 1 | 3.20 / 3.37 | 4.10 GB |
+| 60 | 1 s | one | 52 / 53 | 4 / 4 | 4 / 3 | 10.46 / 9.91 | 2.59 GB |
+| 60 | 1 s | all | 52 / 52 | 4 / 4 | 4 / 4 | 10.18 / 10.93 | 2.59 GB |
+
+All shared completed scores agreed. The 18-net runs timed out on mp-2217352
+in selection or conflict minimization. The 60-net runs had timeouts during
+selection, conflict minimization or rotations. The two all-winner runs on
+that fixture each yielded 96 boundaries for 52 nets, with ten nets having
+more than one solution. These are short local runs, sensitive to machine
+load. Python integration tests were running during part of the extended run.
+
+The four selection-only stacks each took one node. The search pinned 2p
+families, forced 2p−6 omissions and kept the remaining six optional families,
+yielding 18, 30, 54 and 102 tiles respectively.
+
+## Historical benchmarks before cap eligibility
+
+All results below optimize a different objective (tile count followed by
+total length) and return one order per mask. They are historical observations,
+not performance baselines for the cap problem.
+
+### Synchronized rotation solver
 
 These local runs used Julia 1.12.5 and the two commands above. Every shared
 completed result agreed in status and score. The driver verified each
@@ -41,7 +86,7 @@ search. Some easy cases take longer because constructing and projecting
 skeletons has a fixed cost. These are single-run observations on the
 fixtures, sensitive to machine load, compilation and the time limit.
 
-## Earlier pruning benchmarks
+### Earlier pruning benchmarks
 
 The reference set contains six graphs each from RCSR, EPINET and the
 Materials Project. The following runs used Julia 1.12.5 with Graphs 1.14.0

@@ -119,8 +119,9 @@ function _germ_orbits!(s, faces, actions, slot, projections)
     return orbits
 end
 
-# Only one compatible planar witness is needed for this fixed face set.
-function _rotation(faces, actions, monitor=nothing)
+# Keep the reductions as well as the constructive first answer. Most masks
+# need only this answer, so defer building the enumeration schedule.
+function _rotation_state(faces, actions, monitor=nothing)
     _count!(monitor, :rotation_states)
     slot = zeros(Int, length(faces.occurrences))
     for ids in faces.incident
@@ -135,12 +136,27 @@ function _rotation(faces, actions, monitor=nothing)
 
     succ = similar(slot)
     for (e, ids) in enumerate(faces.incident)
-        order = length(ids) == 2 ? (1, 2) :
-                _read_order(projections[_germ_id(e)], solution.flips, solution.orders)
-        for i in eachindex(order)
-            succ[ids[order[i]]] = ids[order[mod1(i+1, length(order))]]
-        end
+        _poll!(monitor)
+        _edge_order!(succ, ids, e, projections, solution.flips, solution.orders)
     end
+    first = _checked_rotation(faces, actions, succ, monitor)
+    return (; faces, actions, slot, projections, solution, first)
+end
+
+function _rotation(faces, actions, monitor=nothing)
+    state = _rotation_state(faces, actions, monitor)
+    return isnothing(state) ? nothing : state.first
+end
+
+function _edge_order!(succ, ids, e, projections, flips, orders)
+    order = length(ids) == 2 ? (1, 2) :
+            _read_order(projections[_germ_id(e)], flips, orders)
+    for i in eachindex(order)
+        succ[ids[order[i]]] = ids[order[mod1(i+1, length(order))]]
+    end
+end
+
+function _checked_rotation(faces, actions, succ, monitor)
     _valid_rotations(faces, succ) || error("invalid reconstructed rotation")
     all(a -> _preserves_sectors(a, faces.occurrences, succ), actions) ||
         error("reconstructed rotation broke point symmetry")
@@ -148,4 +164,138 @@ function _rotation(faces, actions, monitor=nothing)
     isnothing(links) && error("reconstructed rotation broke link planarity")
     _count!(monitor, :complete_rotations)
     return (; succ, links)
+end
+
+# Choices are numbered by first use in the original positive germs.
+# A positive variable is a flip component, a negative one a bond component.
+# Replay deferred orders and read each edge after its choices have been set.
+struct _OrderStep
+    variable::Int
+    replay::Vector{Int}
+    edges::Vector{Int}
+end
+
+function _order_steps(state, edge_order, monitor)
+    (; groups, bonds, live, replacements) = state.solution
+    flip = zeros(Int, length(state.solution.flips))
+    bond = zeros(Int, length(replacements))
+    for (i, group) in enumerate(groups)
+        flip[group] .= i
+    end
+    for (i, component) in enumerate(bonds)
+        bond[live[component.members]] .= -i
+    end
+
+    steps = _OrderStep[]
+    seen = Set{Int}()
+    replay_at = zeros(Int, length(replacements))
+    pending = _Projection[]
+    deferred = Int[]
+    for e in edge_order
+        length(state.faces.incident[e]) == 2 && continue
+        empty!(pending)
+        empty!(deferred)
+        push!(pending, state.projections[_germ_id(e)])
+        for p in pending
+            _poll!(monitor)
+            for u in _internal(p.tree)
+                j = abs(p.refs[u])
+                if !p.tree.fixed[u] && !isnothing(replacements[j])
+                    iszero(replay_at[j]) || continue
+                    replay_at[j] = -1
+                    push!(deferred, j)
+                    push!(pending, replacements[j])
+                else
+                    variable = p.tree.fixed[u] ? flip[j] : bond[j]
+                    if !(variable in seen)
+                        push!(seen, variable)
+                        push!(steps, _OrderStep(variable, Int[], Int[]))
+                    end
+                end
+            end
+        end
+        replay_at[deferred] .= length(steps)
+        push!(last(steps).edges, e)
+    end
+    for j in reverse(eachindex(replay_at))
+        i = replay_at[j]
+        iszero(i) || push!(steps[i].replay, j)
+    end
+    return steps
+end
+
+# Every active choice is recoverable from an original germ order: collapse
+# each incident subtree of its projection to one label, recursively doing the
+# same for deferred definitions. Fixing the orientation of just the first
+# such choice therefore removes simultaneous reversal without a seen table.
+function _each_choice(visit, solution, flips, orders, variable, fix_orientation, monitor)
+    if variable > 0
+        for ε in (1, -1)
+            for i in solution.groups[variable]
+                flips[i] = ε*solution.flips[i]
+            end
+            visit() && return true
+            fix_orientation && break
+        end
+        return false
+    end
+    component = solution.bonds[-variable]
+    first_circle = solution.orders[solution.live[first(component.members)]]
+    d = length(first_circle)
+    # Keep the orientation containing the constructive first circle.
+    j = findfirst(==(1), first_circle)
+    direction = first_circle[mod1(j+1, d)] < first_circle[mod1(j-1, d)]
+    return _each_circle(d, component.generators, monitor) do order
+        fix_orientation && (order[2] < order[end]) != direction && return false
+        _transport_circle!(view(orders, solution.live), component, order)
+        return visit()
+    end
+end
+
+# Visit each successor system once modulo simultaneous reversal. A visitor
+# returning true ends the traversal. After the first witness, prune may reject
+# a subtree using the nonzero sectors in the borrowed partial successor array.
+function _each_rotation(visit, state, monitor=nothing; prune=nothing,
+                        edge_order=eachindex(state.faces.incident))
+    _poll!(monitor)
+    visit(state.first.succ, state.first.links) && return true
+    (; faces, actions, projections, solution) = state
+    length(edge_order) == length(faces.incident) && isperm(edge_order) ||
+        throw(ArgumentError("edge order must be a permutation of all edges"))
+    steps = _order_steps(state, edge_order, monitor)
+    isempty(steps) && return false
+    length(steps) == 1 && first(steps).variable > 0 && return false
+
+    flips, orders = copy(solution.flips), copy(solution.orders)
+    succ = zeros(Int, length(faces.occurrences))
+    for ids in faces.incident
+        length(ids) == 2 && (succ[ids] = reverse(ids))
+    end
+    function extend(i)
+        _poll!(monitor)
+        step = steps[i]
+        return _each_choice(solution, flips, orders, step.variable, i == 1, monitor) do
+            for j in step.replay
+                _poll!(monitor)
+                orders[j] = _read_order(solution.replacements[j], flips, orders)
+            end
+            for e in step.edges
+                _poll!(monitor)
+                _edge_order!(succ, faces.incident[e], e, projections, flips, orders)
+            end
+            if isnothing(prune) || isempty(step.edges) || !prune(succ)
+                if i < length(steps)
+                    extend(i+1) && return true
+                elseif succ != state.first.succ
+                    result = _checked_rotation(faces, actions, copy(succ), monitor)
+                    visit(result.succ, result.links) && return true
+                end
+            end
+            for e in step.edges
+                succ[faces.incident[e]] .= 0
+            end
+            return false
+        end
+    end
+    return extend(1)
 end

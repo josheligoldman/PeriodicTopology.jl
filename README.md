@@ -1,7 +1,7 @@
 # PeriodicTopology.jl
 
 PeriodicTopology works with periodic graphs and ranked complexes. It finds
-canonical representatives, reduces supercells, constructs optimal strong-ring
+canonical representatives, reduces supercells, constructs optimal cap
 tilings, computes Delaney–Dress symbols and aligns embedded complexes along a
 common skeleton.
 
@@ -132,7 +132,7 @@ multiple adjacency paths that project to the same edge. For embeddings,
 `isequiv` checks the geometry of one canonical mapping. Symmetric graphs may
 admit other mappings with different geometric effects.
 
-## Construct an optimal strong-ring tiling
+## Construct an optimal cap tiling
 
 ```julia
 using PeriodicTopology
@@ -144,17 +144,24 @@ c = natural_tiling(g)
 
 result = tiling_search(g)
 @assert result.status == :global_optimum
-@assert result.score == (F=3, C=1, L=12)
+@assert result.score == (F=3, C=1)
+@assert result.ties_complete && length(result.solutions) == 1
 @assert verify_tiling(g, result)
 ```
 
-Despite the short name, `natural_tiling` implements **optimal strong-ring
-tiling**. It maximizes the number of tiles per primitive cell and breaks
-ties by minimizing the sum of the face lengths, counting each face once.
-It returns one optimum. Even for the same faces, equally optimal rotations
-can produce different tile incidences and Dress symbols. The solver makes a
-deterministic choice for a fixed input and implementation. It does not
-canonicalize ties. Conventional natural tilings can differ.
+`natural_tiling(g)` returns one **cap tiling**. It maximizes tile count among
+fully symmetric strong-ring tilings whose removable families have no capped
+face on either side. A family is removable if skipping it in the current
+cyclic orders still gives a valid tiling. A side is capped if, at every rim
+vertex, the other polygons of that tile have total regular angle strictly
+below 180°. Protected families may have caps.
+
+`tiling_search(g)` enumerates all inequivalent optimal boundaries by default.
+Each entry of `result.solutions` has a `complex` and a `certificate`.
+`result.complex` and `result.certificate` refer to the first entry. For one
+representative use `tiling_search(g; all_optima=false)`. Both modes choose
+the same first winner for fixed labels. Relabeling can change which tied
+winner comes first. Distinct orders can produce different Dress symbols.
 
 The input must have a connected, simple three-periodic lift and a faithful
 crystallographic automorphism group, with the supplied lattice acting by
@@ -174,7 +181,7 @@ no solution. Both entry points accept the same optional limits.
 - The default search has no cutoff. Ring enumeration, Gröbner completion,
   face selection and group recognition can be expensive on large nets.
   For each fixed set of faces, a native Julia solver synchronizes planar
-  vertex links and reconstructs at most one rotation witness.
+  vertex links and explores further orders as needed for eligibility or ties.
 
 For a cooperative wall-time deadline and exclusive stage timings, use a
 fresh monitor per graph. The deadline starts at construction and includes
@@ -198,8 +205,8 @@ Timeouts unwind the search at polling points and leave the worker usable.
 Calls into external routines can overrun the budget before control returns.
 Use an external watchdog for a hard limit. Omitting the timeout collects
 timings without a deadline. Omitting the monitor disables instrumentation.
-Inspect `monitor.counts` for rotation states and reasons branches were
-rejected. To [benchmark the search](benchmark/README.md) on 18 fixed nets
+Inspect `monitor.counts` for node, conflict, order and rejection counts.
+Use `TilingMonitor(trace=true)` to record the search decisions in `monitor.trace`. To [benchmark the search](benchmark/README.md) on 18 fixed nets
 and verify the returned witnesses, run the following from the package root.
 
 ```bash
@@ -215,9 +222,10 @@ julia --project=. benchmark/tilings.jl > results.tsv
 | `:unresolved` | No certified solution yet and at least one open decision |
 
 `result.complex` and `result.score` are present for certified solutions.
-`result.upper_bound` is the best score still possible in scope, with larger
-F preferred and then smaller L. `natural_tiling` throws unless the requested
-search certifies an optimum. See [the algorithm notes](docs/tilings.md) for
+`result.upper_bound` bounds the face count F and corresponding tile
+count C in scope. An open bound equal to the best score leaves the score
+certified but `ties_complete=false`. A larger bound leaves optimality open.
+`natural_tiling` throws unless the requested search certifies an optimum. See [the algorithm notes](docs/tilings.md) for
 the proof strategy and how to read the certificate.
 
 ## Compute a Delaney–Dress symbol

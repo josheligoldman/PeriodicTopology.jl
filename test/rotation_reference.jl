@@ -125,6 +125,26 @@ function _force_sector!(succ, pred, trail, faces, actions, r, q)
     return true
 end
 
+# Enumerate with only the original symmetry and subcycle checks. Copying
+# each branch also makes the reference independent of the undo logic.
+function orders(visit, faces, actions)
+    function extend(succ, pred)
+        r = findfirst(iszero, succ)
+        if isnothing(r)
+            links = _spherical_links(faces, succ, pred)
+            isnothing(links) || visit(succ, links)
+            return
+        end
+        for q in faces.incident[abs(faces.occurrences[r].edge)]
+            (r == q || !iszero(pred[q])) && continue
+            s, p = copy(succ), copy(pred)
+            _force_sector!(s, p, Int[], faces, actions, r, q) && extend(s, p)
+        end
+    end
+    succ = zeros(Int, length(faces.occurrences))
+    extend(succ, copy(succ))
+end
+
 # Enumerate circular orders directly as successor bijections. Returning true
 # from visit stops only this face set's search.
 function _rotations(visit, faces, actions)

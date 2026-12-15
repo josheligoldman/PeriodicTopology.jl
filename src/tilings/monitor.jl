@@ -6,6 +6,22 @@ Base.showerror(io::IO, e::TilingTimeout) = print(io, "Tiling deadline exceeded d
 
 # Search counters are independent of the stage clock and survive a timeout.
 Base.@kwdef mutable struct _SearchCounts
+    nodes::Int = 0
+    local_conflicts::Int = 0
+    cap_conflicts::Int = 0
+    shrink_probes::Int = 0
+    pinned::Int = 0
+    forced::Int = 0
+    bound_prunes::Int = 0
+    inherited_deletions::Int = 0
+    forest_queries::Int = 0
+    star_queries::Int = 0
+    batch_queries::Int = 0
+    cap_rejections::Int = 0
+    group_calls::Int = 0
+    cache_hits::Int = 0
+    winners::Int = 0
+    rank_rejections::Int = 0
     rotation_states::Int = 0
     complete_rotations::Int = 0
     rotation_rejections::Int = 0
@@ -31,15 +47,16 @@ mutable struct TilingMonitor
     elapsed::Dict{Symbol,UInt64}
     polls::UInt32
     counts::_SearchCounts
+    trace::Union{Nothing,Vector{NamedTuple}}
 end
 
-function TilingMonitor(; timeout=nothing)
+function TilingMonitor(; timeout=nothing, trace=false)
     if !isnothing(timeout)
         isfinite(timeout) && timeout > 0 || throw(ArgumentError("timeout must be positive and finite"))
     end
     now = time_ns()
     return TilingMonitor(now, isnothing(timeout) ? Inf : 1e9 * timeout, :input, now,
-                         Dict{Symbol,UInt64}(), 0, _SearchCounts())
+                         Dict{Symbol,UInt64}(), 0, _SearchCounts(), trace ? NamedTuple[] : nothing)
 end
 
 @inline _count!(::Nothing, field) = nothing
@@ -91,4 +108,24 @@ function tiling_profile(m::TilingMonitor)
         seconds[m.stage] = get(seconds, m.stage, 0.0) + (time_ns() - m.entered) / 1e9
     end
     return seconds
+end
+
+
+# Nest exclusive clocks. Expiry has already charged its interrupted stage and
+# set the clock to idle; never overwrite it with the caller's stage.
+@inline _during(f, ::Nothing, stage) = f()
+function _during(f, m::TilingMonitor, stage)
+    previous = m.stage
+    tiling_stage!(m, stage)
+    try
+        return f()
+    finally
+        m.stage == :idle || tiling_stage!(m, previous)
+    end
+end
+
+_trace!(::Nothing, event) = nothing
+function _trace!(m::TilingMonitor, event)
+    isnothing(m.trace) || push!(m.trace, event)
+    return nothing
 end

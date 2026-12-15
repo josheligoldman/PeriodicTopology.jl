@@ -24,48 +24,141 @@ function _preserves_sectors(action, occurrences, succ)
     return true
 end
 
+# Independent of the fast region scan. Group polygons by the lifted tile
+# vertex and sum their regular angles as exact rational fractions of π.
+function _replay_caps(faces, lift, monitor)
+    capped = falses(length(faces.words))
+    angles = [1 - 2//length(word) for word in faces.words]
+    for tile in lift.tiles
+        _poll!(monitor)
+        sums = Dict{_LiftedVertex,Rational{BigInt}}()
+        for side in tile
+            z = last(lift.location[side])
+            for i in faces.ranges[abs(side)]
+                _poll!(monitor)
+                vertex = _rim_vertex(faces.net, faces.occurrences[i], z)
+                sums[vertex] = get(sums, vertex, 0) + angles[abs(side)]
+            end
+        end
+        for side in tile
+            f = abs(side)
+            z = last(lift.location[side])
+            capped[f] |= all(faces.ranges[f]) do i
+                vertex = _rim_vertex(faces.net, faces.occurrences[i], z)
+                sums[vertex] - angles[f] < 1
+            end
+        end
+    end
+    return capped
+end
+
+_symmetry_data(s) = (s.image, s.shifts, s.basis)
+_action_data(a) = (_symmetry_data(a.symmetry), a.orientation, a.edges, a.faces, a.occurrences)
+
+# Rebuild all derived data, including the signed shifts, before using any
+# supplied side or corner information to validate a coarsening.
+function _replay_cells(cat, w, monitor)
+    ids = w.ids
+    isempty(ids) && return false
+    all(i -> i in eachindex(cat.family), ids) || return false
+    ids == _face_ids(cat, _mask(cat, ids)) || return false
+    faces, actions = _restriction(cat, ids)
+    original = w.faces
+    original.words == faces.words && original.net.graph == faces.net.graph || return false
+    original.occurrences == faces.occurrences && original.incident == faces.incident &&
+        original.ranges == faces.ranges && original.corners == faces.corners || return false
+    _action_data.(w.actions) == _action_data.(actions) || return false
+    _admissible_links(faces; selected=true, monitor) || return false
+    succ = w.successor
+    _valid_rotations(faces, succ) || return false
+    all(a -> _preserves_sectors(a, faces.occurrences, succ), actions) || return false
+    links = _spherical_links(faces, succ, invperm(succ))
+    links == w.links || return false
+    cells = _reconstruct(faces, actions, succ, links)
+    return !isnothing(cells) && cells.lift == w.lift && cells.spheres == w.spheres &&
+           cells.tile_maps == w.tile_maps
+end
+
+function _positive_proof(w, net, monitor)
+    # _verify_torus_certificate also accepts valid *negative* proofs.
+    return isnothing(w.ancestor) && !any(w.removed) && !isnothing(w.torus) &&
+           w.torus.method == :cayley &&
+           _verify_torus_certificate(net, w.faces.words, w.torus, monitor)
+end
+
+function _replay_marking(cat, w, ancestors, monitor)
+    length(w.removed) == length(cat.orbits) || return false
+    ancestor = w.ancestor
+    net = cat.universe.net
+    isnothing(ancestor) && return _positive_proof(w, net, monitor)
+    isnothing(w.torus) && any(w.removed) || return false
+    if !haskey(ancestors, ancestor)
+        length(ancestor.removed) == length(cat.orbits) || return false
+        _replay_cells(cat, ancestor, monitor) || return false
+        _positive_proof(ancestor, net, monitor) || return false
+        ancestors[ancestor] = _coarsening(ancestor, cat.family, monitor)
+    end
+    before = _mask(cat, ancestor.ids)
+    after = _mask(cat, w.ids)
+    any(after .& w.removed) && return false
+    before == (after .| w.removed) || return false
+    _deletable(ancestors[ancestor], w.removed, monitor) || return false
+    inherited = _restrict_order(ancestor, w.faces, w.ids, monitor)
+    _valid_rotations(w.faces, inherited) || return false
+    all(a -> _preserves_sectors(a, w.faces.occurrences, inherited), w.actions) || return false
+    links = _spherical_links(w.faces, inherited, invperm(inherited))
+    return !isnothing(links) && !isnothing(_reconstruct(w.faces, w.actions, inherited, links))
+end
+
 """
     verify_tiling(g::PeriodicGraph{3}, result; monitor=nothing)
 
-Replay a feasibility certificate from [`tiling_search`](@ref) on the input
-graph. Recompute all incidence and symmetry data from the selected boundary
-words and edge rotations, and replay the marked-torus proof. Verifies the
-complex and its score. Optimality requires the full search.
+Replay each cap tiling, positive marking proof, eligibility, score and
+distinctness without searching. Optimality and tie completeness require search.
 """
 function verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothing)
-    tiling_stage!(monitor, :verification)
-    valid = _verify_tiling(g, result, monitor)
-    tiling_stage!(monitor, :idle)
-    return valid
+    return _during(monitor, :verification) do
+        _verify_tiling(g, result, monitor)
+    end
 end
 
 function _verify_tiling(g, result, monitor)
-    witness = result.certificate
-    isnothing(witness) && return false
+    isempty(result.solutions) && return false
     data = _tiling_symmetry(g, monitor)
     data.graph == result.graph && data.supercell == result.supercell || return false
+    _symmetry_data.(data.symmetries) == _symmetry_data.(result.symmetries) || return false
     net = _VoltageGraph(data.graph)
-    words = witness.faces.words
-    !isempty(words) && allunique(words) && all(!isempty, words) || return false
-    rings = _strong_rings(net, maximum(length, words), monitor).rings
-    issubset(words, rings) || return false
-    selected = Set(words)
-    actions = _face_actions(_FaceSet(net, rings), data.symmetries, monitor)
-    for a in actions, (i, word) in enumerate(rings)
-        word in selected && !(rings[a.faces[i].face] in selected) && return false
+    enumeration = _strong_rings(net, result.enumeration.bound, monitor)
+    enumeration == result.enumeration || return false
+    result.scope == (enumeration.complete ? :global : :bounded) || return false
+    universe = _FaceSet(net, enumeration.rings)
+    actions = _face_actions(universe, data.symmetries, monitor)
+    orbits = _face_orbits(enumeration.rings, actions)
+    orbits == result.orbits || return false
+    cat = _Catalogue(universe, actions, orbits, monitor)
+    ancestors = IdDict{Any,_Coarsening}()
+    seen = Set{Vector{Vector{Tuple{Int,_Offset}}}}()
+    for solution in result.solutions
+        _poll!(monitor)
+        w = solution.certificate
+        _replay_cells(cat, w, monitor) || return false
+        _replay_marking(cat, w, ancestors, monitor) || return false
+        result.score == (; F=length(w.ids), C=length(w.lift.tiles)) || return false
+        _tiling_complex(w.faces, w.lift) == solution.complex || return false
+        capped = _replay_caps(w.faces, w.lift, monitor)
+        capped == w.capped || return false
+        if any(capped)
+            cache = _coarsening(w, cat.family, monitor)
+            removed = falses(length(orbits))
+            for o in unique(cat.family[w.ids[capped]])
+                removed[o] = true
+                _deletable(cache, removed, monitor) && return false
+                removed[o] = false
+            end
+        end
+        key = _boundary_key(w, monitor)
+        key in seen && return false
+        push!(seen, key)
     end
-
-    faces = _FaceSet(net, words)
-    _possible_links(faces; require_planar=true) || return false
-    succ = witness.successor
-    _valid_rotations(faces, succ) || return false
-    actions = _face_actions(faces, data.symmetries, monitor)
-    all(a -> _preserves_sectors(a, faces.occurrences, succ), actions) || return false
-    links = _spherical_links(faces, succ, invperm(succ))
-    isnothing(links) && return false
-    cells = _reconstruct(faces, actions, succ, links)
-    isnothing(cells) && return false
-    _verify_torus_certificate(net, words, witness.torus, monitor) || return false
-    score = (; F=length(words), C=length(cells.lift.tiles), L=sum(length, words))
-    return score == result.score && _tiling_complex(faces, cells.lift) == result.complex
+    return true
 end
