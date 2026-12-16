@@ -14,11 +14,12 @@ end
 
 function benchmark(seconds, path, max_length)
     cube = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
-    verify_tiling(cube, natural_tilings(cube)) || error("failed warmup")
+    verify_tiling(cube, run_search(cube, TilingMonitor(), nothing)) || error("failed warmup")
     # Compile the bounded code path too when requested.
-    isnothing(max_length) || natural_tilings(cube; max_length=6)
-    stages = (:symmetry, :rings, :orbits, :supports, :shrinking, :rotations, :torus,
-              :realizations, :reconstruction, :placements, :subdivisions, :terminal, :history, :complex)
+    isnothing(max_length) || run_search(cube, TilingMonitor(), 6)
+    stages = (:input, :symmetry, :cutoff, :distances, :rings, :orbits, :supports, :shrinking,
+              :rotations, :torus, :realizations, :reconstruction, :placements, :subdivisions,
+              :terminal, :history, :complex)
     println(join(("net", "status", "reason", "stage", "scope", "solutions", "bound", "rings",
                   "n", "k", "h", "m", "nodes", "roots", "seconds", string.(stages, "_s")...), '\t'))
     for line in eachline(path)

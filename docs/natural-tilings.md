@@ -61,6 +61,12 @@ interrupted stage. Unsupported input graphs still raise an exception.
 `torus_limit` bounds proof rounds per group test. An open proof suspends
 the global conclusion and the subsequent history-dependent stages.
 
+Stage timings are exclusive. Sum `:cutoff` (certifying the ring length
+bound), `:distances` (growing the lifted distance balls) and `:rings`
+(antipodal enumeration, setup and sorting) for the full catalogue time.
+A length-limited run skips `:cutoff`. A timeout retains the time spent
+in the interrupted stage.
+
 For a quick diagnostic, `natural_tilings(g; max_length=10)` skips the cutoff
 certificate and searches that catalogue. Its solutions are provisional and
 its status is always `:unresolved`. A longer ring can introduce a new root

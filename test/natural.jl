@@ -105,8 +105,10 @@
         g = graphs["pcu"]
         @test_throws ArgumentError natural_tilings(g; max_length=2)
         @test_throws ArgumentError natural_tilings(g; torus_limit=-1)
-        empty_cat = natural_tilings(g; max_length=3)
+        bounded = TilingMonitor()
+        empty_cat = natural_tilings(g; max_length=3, monitor=bounded)
         @test empty_cat.status == :unresolved && isempty(empty_cat.solutions)
+        @test !haskey(tiling_profile(bounded), :cutoff)
         pending = natural_tilings(g; torus_limit=0)
         @test pending.status == :unresolved && pending.reason == :pending_group
         @test !pending.completeness.groups && !pending.completeness.comparisons
@@ -118,7 +120,11 @@
         none = natural_tilings(pendant)
         @test none.complete && none.status == :none
         @test none.reason == :no_basic_support
-        r = natural_tilings(g)
+        monitor = TilingMonitor()
+        r = natural_tilings(g; monitor)
+        profile = tiling_profile(monitor)
+        @test all(stage -> profile[stage] > 0, (:cutoff, :distances, :rings))
+        @test sum(values(monitor.elapsed)) == monitor.entered - monitor.start
         bad = deepcopy(r)
         succ = only(bad.solutions).certificate.geometry.successor
         succ .= eachindex(succ)

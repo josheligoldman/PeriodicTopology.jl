@@ -52,7 +52,10 @@ julia --project=. benchmark/natural.jl 1 benchmark/extended.tsv 10 > bounded.tsv
 The driver warms up on pcu and verifies every nonempty result outside the
 search deadline. Each row includes the outcome, stopping reason, stage,
 scope, number of marked solutions, catalogue bound and size, support search
-counters and stage timings in seconds. Missing measurements use `-`.
+counters and exclusive stage timings in seconds. For the total cost of
+building the ring catalogue, add `cutoff_s` (certification), `distances_s`
+(lifted distance balls) and `rings_s` (setup, enumeration and sorting).
+Missing measurements use `-`.
 An unsupported symmetry is recorded as unresolved. A bounded run that
 finishes all comparisons still reports `unresolved` with reason `ring_limit`.
 Use only complete searches to count none, unique or multiple outcomes.
@@ -60,7 +63,7 @@ Use only complete searches to count none, unique or multiple outcomes.
 In a local trial using Julia 1.12.5 with `-O1 --heap-size-hint=1G`,
 the two-second and one-second exact searches timed out on 18 of 18 and
 55 of 60 inputs respectively. Of the 73 timeouts, 72 occurred during
-ring enumeration, which includes computing the certified cutoff. These
+catalogue construction, before the three timings were separated. These
 short budgets are useful for identifying bottlenecks. They say little
 about multiplicity or expected throughput on a cluster.
 

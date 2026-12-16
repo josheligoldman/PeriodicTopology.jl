@@ -202,6 +202,31 @@ function _extend_antipodes!(query, a, b, i)
     return found
 end
 
+# Time one complete layer across all roots. Each frontier takes the previous
+# root's storage as scratch, including across successive calls.
+function _grow_rim_balls!(search, layer, scratch, m)
+    (; net, distances, monitor) = search
+    return _during(monitor, :distances) do
+        next = scratch
+        for root in eachindex(layer)
+            empty!(next)
+            dist = distances[root]
+            for (u,z) in layer[root]
+                _poll!(monitor)
+                for id in net.out[u]
+                    _, v, t = _step(net, id)
+                    child = (v, z+t)
+                    haskey(dist, child) && continue
+                    dist[child] = m
+                    push!(next, child)
+                end
+            end
+            layer[root], next = next, layer[root]
+        end
+        return next
+    end
+end
+
 function _natural_rings(net::_VoltageGraph, max_length, monitor=nothing)
     if !isnothing(max_length)
         max_length isa Int && max_length >= 3 || throw(ArgumentError("invalid ring limit"))
@@ -209,7 +234,11 @@ function _natural_rings(net::_VoltageGraph, max_length, monitor=nothing)
     voltage = _ring_coordinates(net)
     bipartite = _bipartite_lift(net, voltage)
     complete = isnothing(max_length)
-    certificate = complete ? _metric_cutoff(net, voltage, bipartite, monitor) : nothing
+    certificate = if complete
+        _during(monitor, :cutoff) do
+            _metric_cutoff(net, voltage, bipartite, monitor)
+        end
+    end
     even = complete ? certificate.even : max_length
     odd = complete ? certificate.odd : bipartite ? 0 : max_length
     bound = max(even, odd)
@@ -226,21 +255,7 @@ function _natural_rings(net::_VoltageGraph, max_length, monitor=nothing)
     dead = Set{Tuple{_LiftedVertex,_LiftedVertex}}()
     search = (; rings, net, distances, word, dead, monitor)
     for m in 1:bound÷2
-        for root in eachindex(roots)
-            empty!(next)
-            dist = distances[root]
-            for (u,z) in layer[root]
-                _poll!(monitor)
-                for id in net.out[u]
-                    _, v, t = _step(net, id)
-                    child = (v, z+t)
-                    haskey(dist, child) && continue
-                    dist[child] = m
-                    push!(next, child)
-                end
-            end
-            layer[root], next = next, layer[root]
-        end
+        next = _grow_rim_balls!(search, layer, next, m)
         for (root, x) in enumerate(roots), y in layer[root]
             _poll!(monitor)
             _rim_minimum(x, y) || continue
