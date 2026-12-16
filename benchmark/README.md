@@ -36,6 +36,34 @@ stacks of periods 12, 24, 48 and 96. It excludes graph processing, full
 mask certification and result replay. Each period p has 4p families and
 should yield p+6 tiles.
 
+## Blatov natural tilings
+
+The [natural search](../docs/natural-tilings.md) has its own driver.
+Use the same headerless name and key format. The optional third argument
+limits the ring length. It changes the mathematical scope of the result.
+
+```bash
+julia --project=. benchmark/natural.jl 15 test/fixtures/natural.tsv > examples.tsv
+julia --project=. benchmark/natural.jl 2 benchmark/nets.tsv > natural.tsv
+julia --project=. benchmark/natural.jl 1 benchmark/extended.tsv > natural-extended.tsv
+julia --project=. benchmark/natural.jl 1 benchmark/extended.tsv 10 > bounded.tsv
+```
+
+The driver warms up on pcu and verifies every nonempty result outside the
+search deadline. Each row includes the outcome, stopping reason, stage,
+scope, number of marked solutions, catalogue bound and size, support search
+counters and stage timings in seconds. Missing measurements use `-`.
+An unsupported symmetry is recorded as unresolved. A bounded run that
+finishes all comparisons still reports `unresolved` with reason `ring_limit`.
+Use only complete searches to count none, unique or multiple outcomes.
+
+In a local trial using Julia 1.12.5 with `-O1 --heap-size-hint=1G`,
+the two-second and one-second exact searches timed out on 18 of 18 and
+55 of 60 inputs respectively. Of the 73 timeouts, 72 occurred during
+ring enumeration, which includes computing the certified cutoff. These
+short budgets are useful for identifying bottlenecks. They say little
+about multiplicity or expected throughput on a cluster.
+
 ## Cap solver measurements
 
 Two local repetitions with Julia 1.12.5 on Apple Silicon (arm64 Darwin),

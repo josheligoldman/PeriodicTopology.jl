@@ -2,8 +2,8 @@
 
 PeriodicTopology works with periodic graphs and ranked complexes. It finds
 canonical representatives, reduces supercells, constructs optimal cap
-tilings, computes Delaney–Dress symbols and aligns embedded complexes along a
-common skeleton.
+tilings and ordinary natural tilings, computes Delaney–Dress symbols and
+aligns embedded complexes along a common skeleton.
 
 ## Start here
 
@@ -131,6 +131,24 @@ projections with rank labels. It ignores features and does not distinguish
 multiple adjacency paths that project to the same edge. For embeddings,
 `isequiv` checks the geometry of one canonical mapping. Symmetric graphs may
 admit other mappings with different geometric effects.
+
+## Find all Blatov natural tilings
+
+Use the plural `natural_tilings` for the [ordinary natural tiling rules](docs/natural-tilings.md).
+The singular `natural_tiling` retains the cap solver API.
+
+```julia
+using PeriodicTopology
+g = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
+result = natural_tilings(g)
+@assert result.complete && result.status == :unique
+@assert verify_tiling(g, result)
+cube = only(result.solutions).complex
+```
+
+For larger nets, supply `monitor=TilingMonitor(timeout=30)` after warmup.
+A timeout or explicit `max_length` gives `:unresolved`. A length-limited
+catalogue may return provisional candidates.
 
 ## Construct an optimal cap tiling
 

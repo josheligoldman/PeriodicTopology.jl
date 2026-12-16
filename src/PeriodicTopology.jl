@@ -1,4 +1,4 @@
-"""Periodic graphs, optimal cap tilings and embedded complexes."""
+"""Periodic graphs, cap and natural tilings, and embedded complexes."""
 module PeriodicTopology
 
 using Graphs: nv, ne, vertices, edges, neighbors, degree, add_edge!, has_edge
@@ -25,6 +25,7 @@ export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidenc
 export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
 export align_complexes, merge_complexes
 export natural_tiling, tiling_search, verify_tiling, TilingResult
+export natural_tilings, NaturalTilingResult
 export TilingMonitor, TilingTimeout, tiling_profile
 export DressSymbol, dress_symbol
 export read_cgd, read_arc, write_cgd, write_3dt
@@ -66,6 +67,16 @@ include("tilings/caps.jl")
 include("tilings/conflicts.jl")
 include("tilings/search.jl")
 include("tilings/verify.jl")
+
+include("tilings/natural/catalogue.jl")
+include("tilings/natural/requirements.jl")
+include("tilings/natural/supports.jl")
+include("tilings/natural/realizations.jl")
+include("tilings/natural/placements.jl")
+include("tilings/natural/subdivisions.jl")
+include("tilings/natural/history.jl")
+include("tilings/natural/search.jl")
+include("tilings/natural/verify.jl")
 
 include("tiling_incidence.jl")
 include("symbols/types.jl")
