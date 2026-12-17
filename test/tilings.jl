@@ -105,6 +105,9 @@ end
     @test verify_tiling(g, r; monitor=m)
     @test m.counts.rotation_states == states
     times = tiling_profile(m)
+    @test !haskey(times, :moments)
+    @test r.statistics.n_variance == r.statistics.n_found == 1
+    @test isnothing(r.statistics.moment_coefficients) && isnothing(r.statistics.moment_order)
     @test all(stage -> times[stage] >= 0, (:symmetry, :rings, :orbits, :selection,
               :rotations, :reconstruction, :torus, :factorization, :realizations,
               :mean, :variance, :complex, :verification))

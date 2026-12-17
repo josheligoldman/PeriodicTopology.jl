@@ -2,7 +2,8 @@
 using PeriodicTopology
 
 const STAGES = (:input, :symmetry, :rings, :orbits, :selection, :conflicts, :rotations,
-                :reconstruction, :torus, :factorization, :realizations, :mean, :variance, :complex)
+                :reconstruction, :torus, :factorization, :realizations, :mean, :variance,
+                :moments, :complex)
 
 function measure(g, timeout)
     monitor = TilingMonitor(; timeout)
@@ -28,7 +29,8 @@ function benchmark(timeout, path, repeats)
 
     counters = fieldnames(PeriodicTopology._SearchCounts)
     println(join(("net", "run", "status", "reason", "timeout_stage", "T", "mean", "variance",
-                  "n_supports", "n_primary", "n_mean", "n_found", "seconds", "allocated_bytes",
+                  "n_supports", "n_primary", "n_mean", "n_variance", "n_found", "moment_order",
+                  "seconds", "allocated_bytes",
                   string.(STAGES, "_s")..., counters...), '\t'))
     for run in 1:repeats
         totals = Dict{Symbol,Int}()
@@ -39,8 +41,9 @@ function benchmark(timeout, path, repeats)
             stats = result.statistics
             score = isnothing(result.score) ? ("-", "-", "-") : Tuple(result.score)
             multiplicity = result.complete ?
-                (stats.n_supports, stats.n_primary, stats.n_mean, stats.n_found) :
-                ("-", "-", "-", "-")
+                (stats.n_supports, stats.n_primary, stats.n_mean, stats.n_variance,
+                 stats.n_found, something(stats.moment_order, "-")) :
+                ("-", "-", "-", "-", "-", "-")
             seconds = sum(values(row.times))
             times = (get(row.times, k, 0.0) for k in STAGES)
             counts = (getfield(row.counts, k) for k in counters)

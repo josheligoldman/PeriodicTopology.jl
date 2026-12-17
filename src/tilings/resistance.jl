@@ -134,5 +134,5 @@ function _resistance_scores(model, w, monitor=nothing)
             ν += A[i,j]*A[j,i]
         end
     end
-    return (; μ, ν=2ν)
+    return (; μ, ν=2ν, A)
 end

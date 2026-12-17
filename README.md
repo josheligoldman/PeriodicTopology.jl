@@ -137,8 +137,10 @@ admit other mappings with different geometric effects.
 Use `natural_tiling(g)` for one `PeriodicComplex{3}`. Use `tiling_search(g)`
 for all optimal marked tilings, their exact scores and certificates. Both
 run the [same search](docs/tilings.md). It maximizes the number of tiles
-per primitive cell, then minimizes the mean and finally the variance of
-the total squared displacement error at the faces.
+per primitive cell, then minimizes the mean and variance of the total
+squared displacement error at the faces. If several tilings still tie,
+it minimizes successive moments of that total from order 3 through
+n+2, where n is the number of primitive vertex classes.
 
 ```julia
 using PeriodicTopology
@@ -165,7 +167,7 @@ primitive coordinates.
 | `result.status` | Interpretation |
 | --- | --- |
 | `:unique` | One marked tiling attains the optimal score. |
-| `:multiple` | Several marked tilings tie on all three objectives. |
+| `:multiple` | Several marked tilings tie through order n+2. |
 | `:infeasible` | A complete search ruled out all admissible tilings. |
 | `:unresolved` | Pending work could change the answer. See `result.reason`. |
 | `:unsupported` | The input violates the assumptions of the search. |
@@ -177,8 +179,10 @@ the first winning complex in a deterministic order for fixed labels.
 Relabeling can change which tied winner comes first. For other statuses
 `natural_tiling` throws and `tiling_search` leaves `solutions` empty.
 
-Read `result.statistics.n_primary`, `n_mean` and `n_found` on a completed
-search to count the distinct realizations remaining after each objective.
+On a completed search, `result.statistics` gives the survivor counts
+`n_primary`, `n_mean`, `n_variance` and `n_found`. If a higher moment
+breaks a variance tie, `moment_order` gives the first order with one
+survivor. Otherwise it is `nothing`. The score remains `(T, μ, ν)`.
 The [algorithm notes](docs/tilings.md#reading-a-result) explain how to
 interpret incomplete results and replay certificates.
 

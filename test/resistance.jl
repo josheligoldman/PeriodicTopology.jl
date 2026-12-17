@@ -38,7 +38,27 @@ function direct_resistance(w)
     end
     K = H * inv(B' * B) * H'
     @test eltype(K) == Q
-    return (; μ=tr(K), ν=2sum(abs2, K))
+    return (; μ=tr(K), ν=2sum(abs2, K), K)
+end
+
+# By cyclicity, the face covariance K and the smaller variable-space
+# matrix A have the same traces of positive powers. Compare each power
+# directly, independently of the production characteristic polynomial.
+function direct_moment_winners(tied, p)
+    counts = Int[]
+    length(tied) == 1 && return tied, counts
+    powers = [w.K^2 for w in tied]
+    survivors = collect(eachindex(tied))
+    for _ in 3:p
+        for i in survivors
+            powers[i] = powers[i] * tied[i].K
+        end
+        best = minimum(i -> tr(powers[i]), survivors)
+        filter!(i -> tr(powers[i]) == best, survivors)
+        push!(counts, length(survivors))
+        length(survivors) == 1 && break
+    end
+    return tied[survivors], counts
 end
 
 # Move the origin of every tile, start each rim one edge later and reverse
@@ -69,14 +89,18 @@ end
         for solution in result.solutions
             w = solution.certificate
             net = w.faces.net
-            expected = direct_resistance(w)
-            @test (result.score.μ, result.score.ν) == Tuple(expected)
+            (; μ, ν, K) = direct_resistance(w)
+            @test (result.score.μ, result.score.ν) == (μ, ν)
+            s₃ = tr(K^3)
             moved = moved_representatives(w)
             for pin in eachindex(net.out)
                 model = pt._resistance_model(net; pin)
-                @test pt._mean_resistance(model, w) == expected.μ
-                @test pt._resistance_scores(model, w) == expected
-                @test pt._resistance_scores(model, moved) == expected
+                @test pt._mean_resistance(model, w) == μ
+                for candidate in (w, moved)
+                    scores = pt._resistance_scores(model, candidate)
+                    @test (scores.μ, scores.ν) == (μ, ν)
+                    @test tr(scores.A^3) == s₃
+                end
             end
         end
         return result.score

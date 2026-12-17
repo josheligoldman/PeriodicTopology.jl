@@ -19,10 +19,13 @@ status, reason, interrupted stage if any, and the exact winning tile count,
 mean and variance. It also includes exclusive stage times, allocated bytes
 and search counters. Allocated bytes are cumulative over the search.
 
-The four counts distinguish maximum-tile face sets (`n_supports`) from
+The five counts distinguish maximum-tile face sets (`n_supports`) from
 distinct marked tilings remaining after maximizing the tile count
-(`n_primary`), minimizing the mean (`n_mean`) and minimizing the variance
-(`n_found`). Incomplete searches have dashes in these columns. Timings and
+(`n_primary`), minimizing the mean (`n_mean`), minimizing the variance
+(`n_variance`) and applying any higher moments (`n_found`).
+`moment_order` records the first higher order that breaks a variance tie.
+`moments_s` measures the additional work.
+Incomplete searches have dashes in the count columns. Timings and
 counters on a timeout include only the work up to interruption.
 
 For a separate selection-only scaling check run

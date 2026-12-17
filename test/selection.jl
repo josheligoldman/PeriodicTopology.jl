@@ -73,20 +73,44 @@ end
     for line in eachline(joinpath(@__DIR__, "fixtures", "selection.tsv"))
         name, key = split(line, '\t')
         graph = PeriodicGraph(key)
-        result = tiling_search(graph)
+        monitor = TilingMonitor(trace=true)
+        result = tiling_search(graph; monitor)
         @test result.complete && verify_tiling(graph, result)
         @test natural_tiling(graph) == first(result.solutions).complex
         if name == "three-way"
-            @test result.status == :multiple
+            @test result.status == :unique
             @test result.score == (T=20, μ=14591//5040, ν=1142479871//622339200)
             stats = result.statistics
-            @test (stats.n_supports, stats.n_primary, stats.n_mean, stats.n_found) ==
-                  (1, 216, 6, 3)
-            boundaries = [pt._boundary_key(s.certificate) for s in result.solutions]
-            @test issorted(boundaries) && allunique(boundaries)
-            duplicate = deepcopy(result)
-            duplicate.solutions[end] = first(duplicate.solutions)
-            @test !verify_tiling(graph, duplicate)
+            @test (stats.n_supports, stats.n_primary, stats.n_mean, stats.n_variance,
+                   stats.n_found, stats.moment_order) == (1, 216, 6, 3, 1, 6)
+            @test tiling_profile(monitor)[:moments] > 0
+            @test length(stats.moment_coefficients) == nv(result.graph)
+
+            # Recover the three different marked boundaries on this one
+            # support, then compare the powers of their face covariances.
+            keys = Set(t.key for t in monitor.trace if t.event == :variance && t.ν == result.score.ν)
+            @test length(keys) == 3
+            @test keys == Set(t.key for t in monitor.trace if t.event == :moments)
+            w = only(result.solutions).certificate
+            tied = NamedTuple[]
+            pt._each_rotation(pt._rotation_state(w.faces, w.actions)) do succ, _
+                lift = pt._lift_sides(pt._side_graph(w.faces, succ))
+                candidate = (; w.ids, w.faces, lift)
+                key = pt._boundary_key(candidate)
+                if key in keys
+                    score = direct_resistance(candidate)
+                    @test (score.μ, score.ν) == (result.score.μ, result.score.ν)
+                    push!(tied, (; key, score.K))
+                end
+                return false
+            end
+            @test length(tied) == 3
+            winners, counts = direct_moment_winners(tied, nv(result.graph) + 2)
+            @test counts == [3, 2, 2, 1]
+            @test only(winners).key == pt._boundary_key(w)
+            corrupt = deepcopy(result)
+            corrupt.statistics.moment_coefficients[end] += 1
+            @test !verify_tiling(graph, corrupt)
         else
             # The close-packed layers admit the entire triangle catalogue.
             @test length(only(result.solutions).certificate.ids) ==
@@ -114,7 +138,7 @@ end
 
 @testset "Nested cooperative deadlines" begin
     pt = PeriodicTopology
-    for stage in (:conflicts, :rotations, :mean, :variance, :verification)
+    for stage in (:conflicts, :rotations, :mean, :variance, :moments, :verification)
         m = TilingMonitor()
         pt.tiling_stage!(m, :selection)
         pt._during(m, stage) do

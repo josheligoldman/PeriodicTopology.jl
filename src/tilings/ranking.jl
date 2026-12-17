@@ -3,14 +3,16 @@
 const _BoundaryKey = Vector{Vector{Tuple{Int,_Offset}}}
 const _Exact = Rational{BigInt}
 
-mutable struct _Ranking
-    n_primary::Int
-    μ::Union{Nothing,_Exact}
-    finalists::Vector{NamedTuple}
-    ν::Union{Nothing,_Exact}
-    winners::Vector{NamedTuple}
+Base.@kwdef mutable struct _Ranking
+    n_primary::Int = 0
+    μ::Union{Nothing,_Exact} = nothing
+    finalists::Vector{NamedTuple} = NamedTuple[]
+    ν::Union{Nothing,_Exact} = nothing
+    winners::Vector{NamedTuple} = NamedTuple[]
+    n_variance::Union{Nothing,Int} = nothing
+    moment_order::Union{Nothing,Int} = nothing
+    moment_coefficients::Union{Nothing,Vector{_Exact}} = nothing
 end
-_Ranking() = _Ranking(0, nothing, NamedTuple[], nothing, NamedTuple[])
 
 function _keep_minimum!(entries, best, value, w)
     if isnothing(best) || value < best
@@ -65,16 +67,32 @@ function _rank!(ranking, ctx)
     # Even a sole finalist gets its variance for the reported exact tuple.
     tiling_stage!(m, :variance)
     for w in ranking.finalists
-        (; μ, ν) = _resistance_scores(model, w, m)
+        (; μ, ν, A) = _resistance_scores(model, w, m)
         μ == ranking.μ || error("inconsistent interface mean")
         if !isnothing(m) && !isnothing(m.trace)
             _trace!(m, (; event=:variance, key=_boundary_key(w, m), ν))
         end
-        ranking.ν = _keep_minimum!(ranking.winners, ranking.ν, ν, w)
+        ranking.ν = _keep_minimum!(ranking.winners, ranking.ν, ν, (; w, A))
     end
+    ranking.n_variance = length(ranking.winners)
+    isone(ranking.n_variance) && return ranking
+
+    # Each matrix already sums over every physical face of the primitive cell.
+    tiling_stage!(m, :moments)
+    coefficients = map(ranking.winners) do candidate
+        c = _moment_coefficients!(candidate.A, m)
+        if !isnothing(m) && !isnothing(m.trace)
+            _trace!(m, (; event=:moments, key=_boundary_key(candidate.w, m), coefficients=c))
+        end
+        return c
+    end
+    (; indices, order) = _moment_winners(coefficients, m)
+    ranking.winners = ranking.winners[indices]
+    ranking.moment_order = order
+    ranking.moment_coefficients = coefficients[first(indices)]
     # This order only chooses the first representative. All exact ties survive.
     if length(ranking.winners) > 1
-        keys = [_boundary_key(w, m) for w in ranking.winners]
+        keys = [_boundary_key(candidate.w, m) for candidate in ranking.winners]
         ranking.winners = ranking.winners[sortperm(keys)]
     end
     return ranking

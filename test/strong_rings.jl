@@ -53,15 +53,20 @@ end
             μ = minimum(w -> w.μ, primary)
             finalists = filter(w -> w.μ == μ, primary)
             ν = minimum(w -> w.ν, finalists)
-            winners = filter(w -> w.ν == ν, finalists)
+            tied = filter(w -> w.ν == ν, finalists)
 
             monitor = TilingMonitor(trace=true)
             r = tiling_search(g; monitor)
             @test r.complete && verify_tiling(g, r)
+            winners, counts = direct_moment_winners(tied, nv(r.graph) + 2)
             check_conflicts(r, monitor.trace, all)
             @test r.statistics.n_supports == length(unique(w.ids for w in primary))
             @test r.statistics.n_primary == length(primary)
             @test r.statistics.n_mean == length(finalists)
+            @test r.statistics.n_variance == length(tied)
+            @test r.statistics.n_found == length(winners)
+            expected_order = length(tied) > 1 && length(winners) == 1 ? length(counts)+2 : nothing
+            @test r.statistics.moment_order == expected_order
             @test Dict(t.key => t.μ for t in monitor.trace if t.event == :mean) ==
                   Dict(w.key => w.μ for w in primary)
             @test Dict(t.key => t.ν for t in monitor.trace if t.event == :variance) ==
@@ -82,6 +87,7 @@ end
         @test r isa TilingResult
         @test r.complete && r.status == :unique && verify_tiling(g, r)
         @test r.statistics.n_primary == 2 && r.statistics.n_found == 1
+        @test r.statistics.n_variance == 1 && !haskey(tiling_profile(m), :moments)
         means = sort([t.μ for t in m.trace if t.event == :mean])
         if name == "vbe"
             @test r.statistics.n_supports == 1
@@ -104,7 +110,7 @@ end
                   [83242679//14338695168, 12318545//2048385024]
         end
     end
-    # Two inequivalent formal keys with equal exact triples both survive.
+    # Equal scores both survive each individual minimum.
     entries = Symbol[]
     best = nothing
     for (key, x) in ((:old, 2//3), (:first, 1//3), (:second, 1//3), (:worse, 1//2))

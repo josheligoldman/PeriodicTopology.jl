@@ -33,7 +33,7 @@ end
 function _incumbent(ctx, ranking)
     (isnothing(ctx) || isempty(ctx.winners)) && return nothing
     w = if !isempty(ranking.winners)
-        first(ranking.winners)
+        first(ranking.winners).w
     elseif !isempty(ranking.finalists)
         first(ranking.finalists)
     else
@@ -43,7 +43,7 @@ function _incumbent(ctx, ranking)
 end
 
 # A pending primary bound equal to the best weight certifies the count,
-# but an unseen support could improve either secondary objective.
+# but an unseen support could still improve the error distribution.
 function _primary_reason(ctx)
     ctx.pending > 0 && ctx.pending >= ctx.best && return :pending_group
     return iszero(ctx.best) ? :infeasible : :ready
@@ -70,7 +70,9 @@ end
 
 Return every inequivalent fully symmetric strong-ring tiling optimal in
 lexicographic order: maximize primitive tile count T, then minimize mean μ
-and variance ν of the common scalar interface error. Both scores are exact.
+and variance ν of the common scalar interface error. Break remaining ties
+by minimizing successive moments through order n+2 for n primitive vertices.
+All comparisons are exact.
 
 A complete result has status `:unique`, `:multiple` or `:infeasible`.
 A deadline, an incomplete catalogue or a competitive open marking proof
@@ -109,8 +111,9 @@ function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=noth
         if reason == :ready
             _rank!(ranking, ctx)
             tiling_stage!(m, :complex)
-            for w in ranking.winners
+            for candidate in ranking.winners
                 _poll!(m)
+                w = candidate.w
                 push!(solutions, _TilingSolution(_tiling_complex(w.faces, w.lift), w))
             end
             reason = :complete
@@ -144,6 +147,9 @@ function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=noth
     stats = (; selection, timeout_stage, group_calls=m.counts.group_calls,
              n_supports=isnothing(ctx) ? 0 : length(ctx.winners),
              ranking.n_primary, n_mean=length(ranking.finalists),
+             n_variance=status == :infeasible ? 0 : ranking.n_variance,
+             moment_order=complete ? ranking.moment_order : nothing,
+             moment_coefficients=complete ? ranking.moment_coefficients : nothing,
              n_found=complete ? length(solutions) : nothing)
     return TilingResult(status, reason, scope, complete, score, solutions,
                         incumbent, bound, stats, data.graph, data.supercell,

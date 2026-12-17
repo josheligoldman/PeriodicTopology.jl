@@ -76,7 +76,8 @@ end
     verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothing)
 
 Replay the structural and marking proofs, check boundary distinctness and
-recompute all three scores. Exhaustion of alternatives requires the search.
+recompute the scores, including any higher-moment comparison. Exhaustion of
+alternatives requires the search.
 """
 function verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothing)
     return _during(monitor, :verification) do
@@ -87,6 +88,15 @@ function verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothin
         cat = _replay_catalogue(g, result, monitor)
         isnothing(cat) && return false
         model = _resistance_model(cat.universe.net, monitor)
+        (; n_mean, n_variance, moment_order, moment_coefficients) = result.statistics
+        n_variance isa Int && n <= n_variance <= n_mean || return false
+        if n_variance == 1
+            isnothing(moment_coefficients) && isnothing(moment_order) || return false
+        elseif n == 1
+            moment_order isa Int && 3 <= moment_order <= size(model.factor, 1) || return false
+        else
+            isnothing(moment_order) || return false
+        end
         seen = Set{_BoundaryKey}()
         for solution in result.solutions
             w = solution.certificate
@@ -98,7 +108,11 @@ function verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothin
             push!(seen, key)
             T = length(w.lift.tiles)
             T == result.upper_bound || return false
-            result.score == (; T, _resistance_scores(model, w, monitor)...) || return false
+            (; μ, ν, A) = _resistance_scores(model, w, monitor)
+            result.score == (; T, μ, ν) || return false
+            if n_variance > 1
+                _moment_coefficients!(A, monitor) == moment_coefficients || return false
+            end
         end
         return true
     end

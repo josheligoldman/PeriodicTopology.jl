@@ -8,8 +8,10 @@ cell, compare the following quantities in order.
 1. Maximize the number of tiles T.
 2. Minimize the expected total squared window displacement error μ.
 3. Minimize the variance ν of the same total.
+4. While several candidates remain, minimize the next moment of the total,
+   starting at order 3 and stopping at n+2 for n primitive vertex classes.
 
-Keep every distinct marked tiling tied on all three objectives. Each tile
+Keep every distinct marked tiling tied through the final order. Each tile
 must be an embedded ball with spherical boundary. Each face has two sides,
 and the marked quotient must be a three-torus. Closed cells may intersect
 in a disconnected subcomplex. These are topological conditions. The score
@@ -373,8 +375,33 @@ Use exact arbitrary-precision rationals. Compute μ for each distinct
 maximum-tile realization and ν only for the global minimum-mean finalists,
 including a sole winner for reporting. A need not be symmetric. Squaring its
 entries independently gives the wrong variance. The implementation streams
-the loads with O(p²) matrix storage, p = n + 2. Dense arithmetic costs
-O(p³) for the factorization and O(Fp²) per realization, excluding bit growth.
+the loads into one p × p matrix per realization, p = n + 2. Dense arithmetic
+costs O(p³) for the factorization and O(Fp²) per realization, excluding bit
+growth. Keep A only for the current variance minimizers.
+
+### Resolve variance ties
+
+If there is one variance winner, return it immediately. Otherwise reuse
+each surviving A, including realizations with the same face set. Write
+H for the matrix with one row hᵀ per physical face of the primitive cell.
+The total error D = ‖HX‖² has cumulants
+
+```text
+κᵣ(D) = 2^(r−1) (r−1)! tr(Aʳ),     A = L⁻¹HᵀH.
+```
+
+When all lower moments agree, comparing the rth moments amounts to
+minimizing tr(Aʳ). Compute the signed coefficients of det(tI − A)
+once per remaining realization by exact Hessenberg reduction and expansion
+of the leading principal determinants. This costs O(p³) field operations per
+candidate. At the first difference, Newton's identities give
+Δtr(Aʳ) = −r Δcᵣ for the coefficient of t^(p−r). Keep the largest cᵣ
+at each order from 3 through p, stopping when only one candidate remains.
+
+Equal coefficients through p imply equal spectra and identical error
+distributions. The marked boundary keys still determine equivalence.
+Distinct keys with the same spectrum all survive. The `:moments` stage
+uses the same deadline as the rest of the search.
 
 ## Reading a result
 
@@ -413,7 +440,14 @@ The fields of `result.statistics` count candidates at each stage.
 | `n_supports` | Sets of faces attaining the maximum tile count |
 | `n_primary` | Distinct marked tilings on those face sets |
 | `n_mean` | Maximum-tile tilings attaining the minimum mean |
-| `n_found` | Final optima after comparing variances |
+| `n_variance` | Minimum-mean tilings attaining the minimum variance |
+| `n_found` | Final optima after any higher-moment comparisons |
+
+`result.score` gives the shared (T, μ, ν) tuple. When variance ties, the
+winning vector (c₃, …, cₚ) is in `result.statistics.moment_coefficients`.
+Otherwise the field is `nothing`. The field `moment_order` gives the first
+higher order that leaves a single winner, or `nothing` if no such comparison
+was needed or a tie remains. Incomplete searches leave both fields unset.
 
 Only completed counts are definitive. On a cooperative timeout,
 `result.status` is `:unresolved` and `result.statistics.timeout_stage`
