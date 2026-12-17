@@ -1,7 +1,7 @@
 @testset "Cubic cap tiling" begin
     g = make_pcu_graph()
-    result = tiling_search(g)
-    @test result isa TilingResult
+    result = cap_tiling_search(g)
+    @test result isa CapTilingResult
     @test result.status == :global_optimum
     @test result.ties_complete
     @test only(result.solutions).complex == result.complex
@@ -30,7 +30,7 @@
 
     large = make_supercell(g, [2, 1, 1])
     moved = random_map(MersenneTwister(82), large)(large)
-    again = tiling_search(moved)
+    again = cap_tiling_search(moved)
     @test abs(det(again.supercell)) == 2
     @test again.score == result.score
     @test verify_tiling(moved, again)
@@ -58,7 +58,7 @@ end
     for (name, key, count, objective) in cases
         @testset "$name" begin
             g = PeriodicGraph(key)
-            r = tiling_search(g)
+            r = cap_tiling_search(g)
             @test r.status == :global_optimum
             @test Tuple(r.score) == objective
             @test length(r.enumeration.rings) == count
@@ -71,7 +71,7 @@ end
     # Subdivide each cubic edge. Every midpoint link consists of two
     # vertices with four parallel edges, all of which must be retained.
     g = PeriodicGraph("3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 1 4 0 0 0 1 4 0 0 1")
-    r = tiling_search(g)
+    r = cap_tiling_search(g)
     @test r.score == (F=3, C=1)
     @test verify_tiling(g, r)
     @test length.(r.certificate.links) == [8,4,4,4]
@@ -80,21 +80,21 @@ end
 
 @testset "Proof boundaries and negative cases" begin
     g = make_pcu_graph()
-    @test_throws ArgumentError tiling_search(g; max_length=2)
-    @test_throws ArgumentError tiling_search(g; torus_limit=-1)
-    short = tiling_search(g; max_length=3)
+    @test_throws ArgumentError cap_tiling_search(g; max_length=2)
+    @test_throws ArgumentError cap_tiling_search(g; torus_limit=-1)
+    short = cap_tiling_search(g; max_length=3)
     @test short.status == :infeasible && short.scope == :bounded
     @test isempty(short.solutions) && isnothing(short.complex) && isnothing(short.score)
     @test_throws ArgumentError natural_tiling(g; max_length=3)
-    @test tiling_search(g; max_length=4).status == :global_optimum
-    unresolved = tiling_search(g; torus_limit=0)
+    @test cap_tiling_search(g; max_length=4).status == :global_optimum
+    unresolved = cap_tiling_search(g; torus_limit=0)
     @test unresolved.status == :unresolved
     @test !unresolved.ties_complete && isempty(unresolved.solutions)
     @test isnothing(unresolved.complex)
     @test unresolved.upper_bound == (F=3, C=1)
     @test_throws ErrorException natural_tiling(g; torus_limit=0)
     pendant = PeriodicGraph(string(g) * " 1 2 0 0 0")
-    none = tiling_search(pendant)
+    none = cap_tiling_search(pendant)
     @test none.status == :infeasible && none.scope == :global
     @test !verify_tiling(pendant, none)
 
@@ -110,13 +110,13 @@ end
     @test_throws ArgumentError TilingMonitor(timeout=0)
     @test_throws ArgumentError TilingMonitor(timeout=Inf)
     expired = TilingMonitor(timeout=1e-12)
-    @test_throws TilingTimeout tiling_search(g; monitor=expired)
+    @test_throws TilingTimeout cap_tiling_search(g; monitor=expired)
     interrupted = tiling_profile(expired)
     @test interrupted[:input] > 0
     @test tiling_profile(expired) == interrupted
     m = TilingMonitor()
     @test m.counts.rotation_states == 0
-    r = tiling_search(g; monitor=m)
+    r = cap_tiling_search(g; monitor=m)
     @test r.status == :global_optimum
     states = m.counts.rotation_states
     @test states > 0

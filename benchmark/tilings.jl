@@ -8,7 +8,7 @@ function measure(g, timeout, all_optima)
     monitor = TilingMonitor(; timeout)
     status, stage, score = :timeout, "-", nothing
     measured = @timed try
-        tiling_search(g; monitor, all_optima)
+        cap_tiling_search(g; monitor, all_optima)
     catch err
         err isa TilingTimeout || rethrow()
         stage = err.stage

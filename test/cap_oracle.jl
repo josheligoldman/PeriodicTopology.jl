@@ -201,7 +201,7 @@ end
 function compare(g, cat, oracle)
     (; winners, cases, eligible) = oracle
     monitor = TilingMonitor(trace=true)
-    full = tiling_search(g; monitor)
+    full = cap_tiling_search(g; monitor)
     check_conflicts(monitor.trace, cases, eligible)
     @test full.status == :global_optimum
     @test full.ties_complete
@@ -272,7 +272,7 @@ end
     g = graphs()["cap-tie"]
     cat = catalogue(g)
     @test length(cat.orbits) == 33
-    full = tiling_search(g)
+    full = cap_tiling_search(g)
     @test full.status == :global_optimum && full.ties_complete
     @test full.score == (F=65, C=20)
     @test verify_tiling(g, full)
@@ -289,7 +289,7 @@ end
     for w in witnesses
         @test !any(f -> removable[cat.family[abs(f)]], caps(w.ids, w.faces, w.lift))
     end
-    one = tiling_search(g; all_optima=false)
+    one = cap_tiling_search(g; all_optima=false)
     @test one.status == :global_optimum && !one.ties_complete
     @test only(one.solutions).complex == full.complex == first(full.solutions).complex
     @test one.score == full.score && verify_tiling(g, one)

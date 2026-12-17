@@ -1,12 +1,3 @@
-# The occurrence anchor always refers to the positive edge. A reversed
-# step starts at its other endpoint, even for a quotient loop.
-@inline function _rim_vertex(net, r::_Occurrence, z=zero(_Offset))
-    u, _, t = _step(net, r.edge)
-    return (u, r.edge > 0 ? z + r.anchor : z + r.anchor - t)
-end
-
-const _LiftedVertex = Tuple{Int,_Offset}
-
 # From tile X at a, cross signed side f at a+rim to tile Y at a+shift.
 struct _DualArc
     side::Int

@@ -33,8 +33,11 @@ end
 
 # Exchange the two darts of a corner, then turn around the outgoing
 # germ. Signed occurrence IDs give a dense permutation on all link darts.
+# Link connectivity was tested before synchronization. Euler checks the
+# genus, and a region may visit each germ at most once, including in digons.
 function _spherical_links(faces, succ, pred)
     turn(r) = r > 0 ? succ[r] : -pred[-r]
+    seen = zeros(Int, 2length(faces.incident))
     offset = length(succ) + 1
     step = zeros(Int, 2 * length(succ)+1)
     links = Vector{Vector{Int}}[]
@@ -49,11 +52,15 @@ function _spherical_links(faces, succ, pred)
             region = Int[]
             r = start
             while true
+                germ = _germ_id(_germ(faces, r))
+                seen[germ] == start && return nothing
+                seen[germ] = start # distinct nonzero start dart per region
                 push!(region, r)
                 i = offset+r
                 r, step[i] = step[i], 0
                 r == start && break
             end
+            length(region) >= 2 || return nothing
             push!(regions, region)
         end
         length(faces.net.out[v]) - length(corners) + length(regions) == 2 || return nothing
@@ -123,6 +130,7 @@ end
 # need only this answer, so defer building the enumeration schedule.
 function _rotation_state(faces, actions, monitor=nothing)
     _count!(monitor, :rotation_states)
+    any(ids -> length(ids) < 2, faces.incident) && return nothing
     slot = zeros(Int, length(faces.occurrences))
     for ids in faces.incident
         slot[ids] = eachindex(ids)
@@ -158,7 +166,7 @@ end
 
 function _checked_rotation(faces, actions, succ, monitor)
     _valid_rotations(faces, succ) || error("invalid reconstructed rotation")
-    all(a -> _preserves_sectors(a, faces.occurrences, succ), actions) ||
+    all(a -> abs(a.orientation) == 1 && _preserves_sectors(a, faces.occurrences, succ), actions) ||
         error("reconstructed rotation broke point symmetry")
     links = _spherical_links(faces, succ, invperm(succ))
     isnothing(links) && error("reconstructed rotation broke link planarity")

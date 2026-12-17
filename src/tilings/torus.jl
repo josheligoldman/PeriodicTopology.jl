@@ -1,3 +1,48 @@
+# Integral column operations put the matrix into triangular form. Once
+# earlier pivots are units, the remaining columns must generate a unit
+# in the next row. Testing only binary rank would miss odd torsion.
+function _spans_integer_lattice!(cols, monitor)
+    for i in eachindex(first(cols))
+        _poll!(monitor)
+        for j in i+1:length(cols)
+            x, y = cols[i], cols[j]
+            a, b = x[i], y[i]
+            iszero(b) && continue
+            if isone(abs(a))
+                cols[j] = y - (a*b)*x
+            else
+                d, u, v = gcdx(a, b)
+                cols[i] = u*x + v*y
+                cols[j] = div(a, d)*y - div(b, d)*x
+            end
+        end
+        isone(abs(cols[i][i])) || return false
+    end
+    return true
+end
+
+# Chord words lifting a lattice basis split the surjective gain map.
+# The relators span its integral kernel iff they and this section span Z^q.
+function _marked_abelianization(net, words, monitor)
+    chords = findall(!, net.tree)
+    q = length(chords)
+    q == 3 && return true
+    length(words) + 3 >= q || return false
+    units = _unit_words(chords, _ring_coordinates(net), monitor)
+    index = zeros(Int, length(net.edges))
+    index[chords] = eachindex(chords)
+    function exponents(word)
+        col = zeros(BigInt, q)
+        for id in word
+            i = index[abs(id)]
+            iszero(i) || (col[i] += sign(id))
+        end
+        return col
+    end
+    cols = [exponents(w) for w in Iterators.flatten((units, words))]
+    return _spans_integer_lattice!(cols, monitor)
+end
+
 # The input to this test is already a closed connected three-manifold.
 # Its fundamental group has one generator per non-tree edge and one relation
 # per face. The voltage marking is onto Z³ by connectivity of the lift. To

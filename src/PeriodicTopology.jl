@@ -1,4 +1,4 @@
-"""Periodic graphs, optimal cap tilings and embedded complexes."""
+"""Periodic graphs, optimal strong-ring tilings and embedded complexes."""
 module PeriodicTopology
 
 using Graphs: nv, ne, vertices, edges, neighbors, degree, add_edge!, has_edge
@@ -24,7 +24,8 @@ export add_rank!, has_cell, add_cells!, add_cell!, add_incidence!, add_di_incide
 export add_adjacency!, add_di_adjacency!, add_degree_features!, compose_incidence!
 export reindex_ranks, shift_ranks, subcomplex, translate_cells, permute_rank, change_basis
 export align_complexes, merge_complexes
-export natural_tiling, tiling_search, verify_tiling, TilingResult
+export tiling_search, TilingResult
+export natural_tiling, cap_tiling_search, verify_tiling, CapTilingResult
 export TilingMonitor, TilingTimeout, tiling_profile
 export DressSymbol, dress_symbol
 export read_cgd, read_arc, write_cgd, write_3dt
@@ -64,6 +65,12 @@ include("tilings/torus.jl")
 include("tilings/coarsening.jl")
 include("tilings/caps.jl")
 include("tilings/conflicts.jl")
+include("tilings/structural.jl")
+include("tilings/cap_search.jl")
+include("tilings/hitting_sets.jl")
+include("tilings/selection.jl")
+include("tilings/resistance.jl")
+include("tilings/ranking.jl")
 include("tilings/search.jl")
 include("tilings/verify.jl")
 

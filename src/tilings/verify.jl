@@ -116,7 +116,7 @@ end
 Replay each cap tiling, positive marking proof, eligibility, score and
 distinctness without searching. Optimality and tie completeness require search.
 """
-function verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothing)
+function verify_tiling(g::PeriodicGraph{3}, result::CapTilingResult; monitor=nothing)
     return _during(monitor, :verification) do
         _verify_tiling(g, result, monitor)
     end
@@ -124,18 +124,9 @@ end
 
 function _verify_tiling(g, result, monitor)
     isempty(result.solutions) && return false
-    data = _tiling_symmetry(g, monitor)
-    data.graph == result.graph && data.supercell == result.supercell || return false
-    _symmetry_data.(data.symmetries) == _symmetry_data.(result.symmetries) || return false
-    net = _VoltageGraph(data.graph)
-    enumeration = _strong_rings(net, result.enumeration.bound, monitor)
-    enumeration == result.enumeration || return false
-    result.scope == (enumeration.complete ? :global : :bounded) || return false
-    universe = _FaceSet(net, enumeration.rings)
-    actions = _face_actions(universe, data.symmetries, monitor)
-    orbits = _face_orbits(enumeration.rings, actions)
-    orbits == result.orbits || return false
-    cat = _Catalogue(universe, actions, orbits, monitor)
+    cat = _replay_catalogue(g, result, monitor)
+    isnothing(cat) && return false
+    orbits = cat.orbits
     ancestors = IdDict{Any,_Coarsening}()
     seen = Set{Vector{Vector{Tuple{Int,_Offset}}}}()
     for solution in result.solutions
@@ -161,4 +152,51 @@ function _verify_tiling(g, result, monitor)
         push!(seen, key)
     end
     return true
+end
+
+function _replay_catalogue(g, result, monitor)
+    data = _tiling_symmetry(g, monitor)
+    data.graph == result.graph && data.supercell == result.supercell || return nothing
+    _symmetry_data.(data.symmetries) == _symmetry_data.(result.symmetries) || return nothing
+    net = _VoltageGraph(data.graph)
+    enumeration = _strong_rings(net, result.enumeration.bound, monitor)
+    enumeration == result.enumeration || return nothing
+    result.scope == (enumeration.complete ? :global : :bounded) || return nothing
+    universe = _FaceSet(net, enumeration.rings)
+    actions = _face_actions(universe, data.symmetries, monitor)
+    orbits = _face_orbits(enumeration.rings, actions)
+    orbits == result.orbits || return nothing
+    return _Catalogue(universe, actions, orbits, monitor)
+end
+
+"""
+    verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothing)
+
+Replay the structural and marking proofs, check boundary distinctness and
+recompute all three scores. Exhaustion of alternatives requires the search.
+"""
+function verify_tiling(g::PeriodicGraph{3}, result::TilingResult; monitor=nothing)
+    return _during(monitor, :verification) do
+        result.complete && result.scope == :global || return false
+        n = length(result.solutions)
+        n > 0 && n == result.statistics.n_found || return false
+        result.status == (n == 1 ? :unique : :multiple) || return false
+        cat = _replay_catalogue(g, result, monitor)
+        isnothing(cat) && return false
+        model = _resistance_model(cat.universe.net, monitor)
+        seen = Set{_BoundaryKey}()
+        for solution in result.solutions
+            w = solution.certificate
+            _replay_cells(cat, w, monitor) || return false
+            _positive_proof(w, cat.universe.net, monitor) || return false
+            _tiling_complex(w.faces, w.lift) == solution.complex || return false
+            key = _boundary_key(w, monitor)
+            key in seen && return false
+            push!(seen, key)
+            T = length(w.lift.tiles)
+            T == result.upper_bound || return false
+            result.score == (; T, _resistance_scores(model, w, monitor)...) || return false
+        end
+        return true
+    end
 end

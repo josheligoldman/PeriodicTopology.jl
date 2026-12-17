@@ -53,8 +53,8 @@ end
     for line in eachline(fixtures)
         name, key = split(line, '\t')
         graph = PeriodicGraph(key)
-        full = tiling_search(graph)
-        single = tiling_search(graph; all_optima=false)
+        full = cap_tiling_search(graph)
+        single = cap_tiling_search(graph; all_optima=false)
         @test full.score == single.score
         @test full.complex == single.complex
         @test full.certificate.successor == single.certificate.successor
@@ -89,7 +89,7 @@ end
         failed = deepcopy(full)
         failed.certificate.ids[1] = 0
         @test !verify_tiling(graph, failed)
-        wrong = TilingResult(full.status, full.scope, (F=1, C=1), full.upper_bound,
+        wrong = CapTilingResult(full.status, full.scope, (F=1, C=1), full.upper_bound,
                              full.solutions, full.ties_complete, full.graph, full.supercell,
                              full.symmetries, full.enumeration, full.orbits)
         @test !verify_tiling(graph, wrong)

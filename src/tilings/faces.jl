@@ -7,6 +7,15 @@ struct _Occurrence
     anchor::_Offset
 end
 
+# The occurrence anchor always refers to the positive edge. A reversed
+# step starts at its other endpoint, even for a quotient loop.
+@inline function _rim_vertex(net, r::_Occurrence, z=zero(_Offset))
+    u, _, t = _step(net, r.edge)
+    return (u, r.edge > 0 ? z + r.anchor : z + r.anchor - t)
+end
+
+const _LiftedVertex = Tuple{Int,_Offset}
+
 struct _FaceSet
     net::_VoltageGraph
     words::Vector{Vector{Int}}

@@ -1,7 +1,7 @@
 # PeriodicTopology.jl
 
 PeriodicTopology works with periodic graphs and ranked complexes. It finds
-canonical representatives, reduces supercells, constructs optimal cap
+canonical representatives, reduces supercells, constructs optimal strong-ring
 tilings, computes Delaney–Dress symbols and aligns embedded complexes along a
 common skeleton.
 
@@ -132,6 +132,29 @@ multiple adjacency paths that project to the same edge. For embeddings,
 `isequiv` checks the geometry of one canonical mapping. Symmetric graphs may
 admit other mappings with different geometric effects.
 
+## Find all optimal strong-ring tilings
+
+```julia
+using PeriodicTopology
+
+g = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
+result = tiling_search(g)
+@assert result.status == :unique
+@assert result.score == (T=1, μ=0, ν=0)
+@assert verify_tiling(g, result)
+cube = only(result.solutions).complex
+```
+
+[Strong-ring search](docs/strong-rings.md) maximizes the primitive tile count
+and then minimizes the mean and variance of a shared scalar displacement
+error, in that order. It returns all marked optima with exact rational scores.
+Check for `:unique`, `:multiple`, `:infeasible`, `:unresolved` or `:unsupported`
+before using a result. For a deadline pass `monitor=TilingMonitor(timeout=30)`.
+
+The previous cap-specific `tiling_search` and `TilingResult` are now
+`cap_tiling_search` and `CapTilingResult`. The `natural_tiling` convenience
+function still uses the cap rule.
+
 ## Construct an optimal cap tiling
 
 ```julia
@@ -142,7 +165,7 @@ c = natural_tiling(g)
 @assert c.rank_sizes == Dict(1=>1, 2=>3, 3=>3, 4=>1)
 @assert PeriodicGraph(c, 1, 2, AdjacencyMode()) == g
 
-result = tiling_search(g)
+result = cap_tiling_search(g)
 @assert result.status == :global_optimum
 @assert result.score == (F=3, C=1)
 @assert result.ties_complete && length(result.solutions) == 1
@@ -156,10 +179,10 @@ cyclic orders still gives a valid tiling. A side is capped if, at every rim
 vertex, the other polygons of that tile have total regular angle strictly
 below 180°. Protected families may have caps.
 
-`tiling_search(g)` enumerates all inequivalent optimal boundaries by default.
+`cap_tiling_search(g)` enumerates all inequivalent optimal boundaries by default.
 Each entry of `result.solutions` has a `complex` and a `certificate`.
 `result.complex` and `result.certificate` refer to the first entry. For one
-representative use `tiling_search(g; all_optima=false)`. Both modes choose
+representative use `cap_tiling_search(g; all_optima=false)`. Both modes choose
 the same first winner for fixed labels. Relabeling can change which tied
 winner comes first. Distinct orders can produce different Dress symbols.
 
@@ -171,7 +194,7 @@ The result has vertex, edge, face and tile ranks 1 through 4 in the primitive
 presentation. `result.graph` gives that skeleton and `result.supercell` gives
 the input lattice in primitive coordinates.
 
-Use `tiling_search` for the certificate, bounds, or a search that might have
+Use `cap_tiling_search` for the certificate, bounds, or a search that might have
 no solution. Both entry points accept the same optional limits.
 
 - `max_length=B` considers faces of length at most B. Strongness still holds
@@ -190,7 +213,7 @@ compilation, so warm up the search first for comparable measurements.
 ```julia
 monitor = TilingMonitor(timeout=30)
 try
-    result = tiling_search(g; monitor)
+    result = cap_tiling_search(g; monitor)
     if result.status == :global_optimum
         @assert verify_tiling(g, result; monitor)
     end
