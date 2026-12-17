@@ -1,7 +1,26 @@
 # The former production solver is retained as a differential oracle.
 module RotationReference
 using StaticArrays
-using PeriodicTopology: _Offset, _spherical_links
+using PeriodicTopology: _Offset, _spherical_links, _germ, _connected
+
+# Test coverage with all available faces. Apply the planar bound to distinct
+# neighbors only, never to the number of darts in the multigraph.
+function possible_links(faces)
+    all(ids -> length(ids) >= 2, faces.incident) || return false
+    for (v, star) in enumerate(faces.net.out)
+        adj = Dict(e => Set{Int}() for e in star)
+        for (a, b) in faces.corners[v]
+            u, w = _germ(faces, a), _germ(faces, b)
+            push!(adj[u], w)
+            push!(adj[w], u)
+        end
+        _connected(adj) || return false
+        if length(star) >= 3
+            sum(length, values(adj)) <= 6*length(star) - 12 || return false
+        end
+    end
+    return true
+end
 
 # Partial version of the side graph in tiles.jl, local to one choice of faces.
 # Each node is one signed face side. A forced edge sector joins two nodes in

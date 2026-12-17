@@ -103,8 +103,7 @@ function _direct(ctx, mask)
     isnothing(proof) && return :invalid
     proof.status == :unknown && return :unknown
     proof.status == :no && return :invalid
-    return (; cells..., actions, faces, ids, torus=proof.certificate,
-            ancestor=nothing, removed=falses(length(mask)))
+    return (; cells..., actions, faces, ids, torus=proof.certificate)
 end
 
 # Normalize whole translated boundaries, retaining repeated occurrences.

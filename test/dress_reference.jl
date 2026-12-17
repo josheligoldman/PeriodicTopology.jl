@@ -10,7 +10,7 @@
 
     # The external tables describe specific complexes. Freeze their input
     # independently of future optimizer choices. At PeriodicTopology 266f11b,
-    # cap_tiling_search(graph; max_length=12, torus_limit=2000) gave each row:
+    # tiling_search(graph; max_length=12, torus_limit=2000) gave each row:
     # name, semicolon-separated certificate.faces.words, certificate.successor.
     inputs = joinpath(@__DIR__, "fixtures", "webgavrog_inputs.tsv")
     records = readlines(inputs)

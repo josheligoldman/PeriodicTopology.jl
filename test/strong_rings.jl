@@ -14,7 +14,7 @@ function exhaustive_strong(g)
         # Euler gives T = F - d. Every tile has at least three sides, so 3T ≤ 2F.
         d < length(ids) <= 3d || continue
         faces = pt._FaceSet(net, words[ids])
-        pt._possible_links(faces; require_planar=true) || continue
+        RotationReference.possible_links(faces) || continue
         restricted = pt._face_actions(faces, data.symmetries)
         RotationReference.orders(faces, restricted) do succ, links
             cells = pt._reconstruct(faces, restricted, succ, links)
@@ -38,13 +38,13 @@ end
 @testset "All maximal tilings and exact rankings" begin
     pt = PeriodicTopology
     nets = read_arc(joinpath(@__DIR__, "io", "fixtures", "nets.arc"))
-    for file in ("caps.tsv", "rotation_ties.tsv")
+    for file in ("selection.tsv", "rotation_ties.tsv")
         for line in eachline(joinpath(@__DIR__, "fixtures", file))
             name, key = split(line, '\t')
             nets[name] = PeriodicGraph(key)
         end
     end
-    for name in ("pcu", "bcu", "qtz", "hcp", "tcj", "vbe", "rht-x")
+    for name in ("pcu", "bcu", "dia", "fcu", "srs", "qtz", "hcp", "tcj", "vbe", "rht-x")
         @testset "$name" begin
             g = nets[name]
             all = exhaustive_strong(g)
@@ -58,6 +58,7 @@ end
             monitor = TilingMonitor(trace=true)
             r = tiling_search(g; monitor)
             @test r.complete && verify_tiling(g, r)
+            check_conflicts(r, monitor.trace, all)
             @test r.statistics.n_supports == length(unique(w.ids for w in primary))
             @test r.statistics.n_primary == length(primary)
             @test r.statistics.n_mean == length(finalists)
@@ -122,14 +123,21 @@ end
     only(r.solutions).certificate.successor .= 1
     @test !verify_tiling(g, r)
 
-    pendant = tiling_search(PeriodicGraph(string(g) * " 1 2 0 0 0"))
+    leaf = PeriodicGraph(string(g) * " 1 2 0 0 0")
+    pendant = tiling_search(leaf)
     @test pendant.complete && pendant.status == :infeasible && pendant.statistics.n_found == 0
+    @test !verify_tiling(leaf, pendant)
+    @test_throws ArgumentError natural_tiling(leaf)
     twins = PeriodicGraph(string(g) * " 1 2 0 0 0 1 3 0 0 0")
     @test tiling_search(twins).status == :unsupported
+    @test_throws ArgumentError natural_tiling(twins)
     @test tiling_search(PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 2 0 0")).status == :unsupported
     expired = tiling_search(g; monitor=TilingMonitor(timeout=1e-12))
     limited = tiling_search(g; max_length=3)
     pending = tiling_search(g; torus_limit=0)
+    @test_throws ErrorException natural_tiling(g; torus_limit=0)
+    @test_throws ErrorException natural_tiling(g; max_length=3)
+    @test_throws ErrorException natural_tiling(g; monitor=TilingMonitor(timeout=1e-12))
     @test expired.reason == :timeout
     @test limited.reason == :ring_limit && limited.scope == :bounded
     @test pending.reason == :pending_group && pending.upper_bound == 1

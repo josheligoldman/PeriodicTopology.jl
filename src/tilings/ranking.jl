@@ -72,5 +72,10 @@ function _rank!(ranking, ctx)
         end
         ranking.ν = _keep_minimum!(ranking.winners, ranking.ν, ν, w)
     end
+    # This order only chooses the first representative. All exact ties survive.
+    if length(ranking.winners) > 1
+        keys = [_boundary_key(w, m) for w in ranking.winners]
+        ranking.winners = ranking.winners[sortperm(keys)]
+    end
     return ranking
 end

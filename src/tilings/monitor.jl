@@ -8,19 +8,10 @@ Base.showerror(io::IO, e::TilingTimeout) = print(io, "Tiling deadline exceeded d
 Base.@kwdef mutable struct _SearchCounts
     nodes::Int = 0
     local_conflicts::Int = 0
-    cap_conflicts::Int = 0
     shrink_probes::Int = 0
-    pinned::Int = 0
-    forced::Int = 0
     bound_prunes::Int = 0
-    inherited_deletions::Int = 0
-    forest_queries::Int = 0
-    star_queries::Int = 0
-    batch_queries::Int = 0
-    cap_rejections::Int = 0
     group_calls::Int = 0
     cache_hits::Int = 0
-    winners::Int = 0
     rank_rejections::Int = 0
     rotation_states::Int = 0
     complete_rotations::Int = 0
@@ -33,11 +24,13 @@ Base.@kwdef mutable struct _SearchCounts
 end
 
 """
-    TilingMonitor(; timeout=nothing)
+    TilingMonitor(; timeout=nothing, trace=false)
 
 Track exclusive wall times for one tiling search. An optional positive timeout
 in seconds starts at construction and is shared by all monitored operations.
-Use a fresh monitor per graph. Expiry raises [`TilingTimeout`](@ref).
+Use a fresh monitor per graph. [`tiling_search`](@ref) reports a deadline as
+`:unresolved`. Expiry during verification raises [`TilingTimeout`](@ref).
+Set `trace=true` to record learned conflicts and individual scores.
 """
 mutable struct TilingMonitor
     start::UInt64

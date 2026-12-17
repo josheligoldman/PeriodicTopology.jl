@@ -114,7 +114,7 @@ end
             ids = sort([f for i in eachindex(orbits) if chosen[i] for f in orbits[i]])
             d < length(ids) <= 3d || continue
             faces = pt._FaceSet(net, rings[ids])
-            pt._possible_links(faces; require_planar=true) || continue
+            RotationReference.possible_links(faces) || continue
             actions = pt._face_actions(faces, data.symmetries)
             expected = witnesses(RotationReference.orders, faces, actions)
             @test witnesses(RotationReference._rotations, faces, actions) == expected
@@ -149,8 +149,7 @@ end
         @test sort(counts) == (name == "qtz" ? [0, 0, 0, 0, 0, 0, 2] : [2])
     end
 
-    # Both historical masks use the whole catalogue. These are fixed-mask
-    # rotation regressions, independent of whether either order passes caps.
+    # Both full catalogues admit two distinct marked tilings before scoring.
     for line in eachline(joinpath(@__DIR__, "fixtures", "rotation_ties.tsv"))
         name, key = split(line, '\t')
         @testset "Tied rotations on $name" begin

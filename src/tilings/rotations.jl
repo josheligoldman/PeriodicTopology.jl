@@ -12,25 +12,6 @@ end
 
 _germ(faces, dart) = sign(dart) * abs(faces.occurrences[abs(dart)].edge)
 
-# Test coverage with all available faces. Apply the planar bound to distinct
-# neighbors only, never to the number of darts in the multigraph.
-function _possible_links(faces; require_planar)
-    all(ids -> length(ids) >= 2, faces.incident) || return false
-    for (v, star) in enumerate(faces.net.out)
-        adj = Dict(e => Set{Int}() for e in star)
-        for (a, b) in faces.corners[v]
-            u, w = _germ(faces, a), _germ(faces, b)
-            push!(adj[u], w)
-            push!(adj[w], u)
-        end
-        _connected(adj) || return false
-        if require_planar && length(star) >= 3
-            sum(length, values(adj)) <= 6*length(star) - 12 || return false
-        end
-    end
-    return true
-end
-
 # Exchange the two darts of a corner, then turn around the outgoing
 # germ. Signed occurrence IDs give a dense permutation on all link darts.
 # Link connectivity was tested before synchronization. Euler checks the
@@ -148,7 +129,7 @@ function _rotation_state(faces, actions, monitor=nothing)
         _edge_order!(succ, ids, e, projections, solution.flips, solution.orders)
     end
     first = _checked_rotation(faces, actions, succ, monitor)
-    return (; faces, actions, slot, projections, solution, first)
+    return (; faces, actions, projections, solution, first)
 end
 
 function _rotation(faces, actions, monitor=nothing)
@@ -261,9 +242,8 @@ function _each_choice(visit, solution, flips, orders, variable, fix_orientation,
 end
 
 # Visit each successor system once modulo simultaneous reversal. A visitor
-# returning true ends the traversal. After the first witness, prune may reject
-# a subtree using the nonzero sectors in the borrowed partial successor array.
-function _each_rotation(visit, state, monitor=nothing; prune=nothing,
+# returning true ends the traversal.
+function _each_rotation(visit, state, monitor=nothing;
                         edge_order=eachindex(state.faces.incident))
     _poll!(monitor)
     visit(state.first.succ, state.first.links) && return true
@@ -291,16 +271,11 @@ function _each_rotation(visit, state, monitor=nothing; prune=nothing,
                 _poll!(monitor)
                 _edge_order!(succ, faces.incident[e], e, projections, flips, orders)
             end
-            if isnothing(prune) || isempty(step.edges) || !prune(succ)
-                if i < length(steps)
-                    extend(i+1) && return true
-                elseif succ != state.first.succ
-                    result = _checked_rotation(faces, actions, copy(succ), monitor)
-                    visit(result.succ, result.links) && return true
-                end
-            end
-            for e in step.edges
-                succ[faces.incident[e]] .= 0
+            if i < length(steps)
+                return extend(i+1)
+            elseif succ != state.first.succ
+                result = _checked_rotation(faces, actions, copy(succ), monitor)
+                return visit(result.succ, result.links)
             end
             return false
         end

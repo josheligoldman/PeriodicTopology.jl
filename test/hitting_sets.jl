@@ -10,7 +10,7 @@ function solve(weights, conflicts, coverage)
     counts = [[j => 2 for j in eachindex(coverage) if !iszero(coverage[j] & bit(i))]
               for i in 1:n]
     cat = (; weights, counts)
-    sel = PT._Selection(falses(n), trues(n), 2 .* count_ones.(coverage), sum(weights))
+    sel = PT._Selection(trues(n), 2 .* count_ones.(coverage), sum(weights))
     r = PT._Requirements(n)
     seen = BitSet()
     winners = Int[]
@@ -78,7 +78,7 @@ end
     # a and c available (weight 4). The bound must account for both.
     cat = (; weights=[1,2,3], counts=[Pair{Int,Int}[] for _ in 1:3])
     r = PT._Requirements(3)
-    sel = PT._Selection(falses(3), trues(3), Int[], 6)
+    sel = PT._Selection(trues(3), Int[], 6)
     function classify(available)
         available[1] && return 2, [1,2]
         available[3] && return 2, [2,3]

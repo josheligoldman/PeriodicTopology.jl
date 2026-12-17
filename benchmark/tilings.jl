@@ -1,65 +1,56 @@
 # julia --project=. benchmark/tilings.jl [seconds-per-net] [name-key.tsv] [repeats]
 using PeriodicTopology
 
-const STAGES = (:symmetry, :rings, :orbits, :selection, :conflicts, :rotations,
-                :reconstruction, :torus, :coarsening, :caps, :ties, :complex)
+const STAGES = (:input, :symmetry, :rings, :orbits, :selection, :conflicts, :rotations,
+                :reconstruction, :torus, :factorization, :realizations, :mean, :variance, :complex)
 
-function measure(g, timeout, all_optima)
+function measure(g, timeout)
     monitor = TilingMonitor(; timeout)
-    status, stage, score = :timeout, "-", nothing
-    measured = @timed try
-        cap_tiling_search(g; monitor, all_optima)
-    catch err
-        err isa TilingTimeout || rethrow()
-        stage = err.stage
-        nothing
-    end
+    measured = @timed tiling_search(g; monitor)
     result = measured.value
-    times = tiling_profile(monitor)
-    if !isnothing(result)
-        status, score = result.status, result.score
-        if !isempty(result.solutions)
-            verify_tiling(g, result) || error("Invalid tiling certificate")
-        end
+    if !isempty(result.solutions)
+        verify_tiling(g, result) || error("Invalid tiling certificate")
     end
-    ties = !isnothing(result) && result.ties_complete
-    return (; status, stage, score, times, counts=monitor.counts, ties, bytes=measured.bytes)
+    return (; result, times=tiling_profile(monitor), counts=monitor.counts, bytes=measured.bytes)
 end
 
 function benchmark(timeout, path, repeats)
-    cube = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
+    repeats > 0 || error("Expected a positive number of repetitions")
     fixtures = joinpath(@__DIR__, "..", "test", "fixtures")
-    warmup = [cube]
-    for file in ("caps.tsv", "rotation_ties.tsv"), line in eachline(joinpath(fixtures, file))
+    graphs = read_arc(joinpath(fixtures, "..", "io", "fixtures", "nets.arc"))
+    warmup = [graphs["pcu"], graphs["bcu"]]
+    for line in eachline(joinpath(fixtures, "strong_rings.tsv"))
         push!(warmup, PeriodicGraph(last(split(line, '\t'))))
     end
-    push!(warmup, read_arc(joinpath(fixtures, "..", "io", "fixtures", "nets.arc"))["bcu"])
     for g in warmup
-        for all_optima in (false, true)
-            measure(g, 300.0, all_optima).status == :global_optimum || error("Warmup failed")
-        end
+        measure(g, 300.0).result.status == :unique || error("Warmup failed")
     end
+
     counters = fieldnames(PeriodicTopology._SearchCounts)
-    println(join(("net", "run", "mode", "status", "timeout_stage", "F", "C",
-                  "ties_complete", "seconds", "allocated_bytes", string.(STAGES, "_s")...,
-                  counters...), '\t'))
-    for run in 1:repeats, all_optima in (false, true)
-        mode = all_optima ? "all" : "one"
+    println(join(("net", "run", "status", "reason", "timeout_stage", "T", "mean", "variance",
+                  "n_supports", "n_primary", "n_mean", "n_found", "seconds", "allocated_bytes",
+                  string.(STAGES, "_s")..., counters...), '\t'))
+    for run in 1:repeats
         totals = Dict{Symbol,Int}()
         for line in eachline(path)
             name, key = split(line, '\t')
-            graph = PeriodicGraph(key)
-            row = measure(graph, timeout, all_optima)
-            score = isnothing(row.score) ? ("-", "-") : Tuple(row.score)
+            row = measure(PeriodicGraph(key), timeout)
+            result = row.result
+            stats = result.statistics
+            score = isnothing(result.score) ? ("-", "-", "-") : Tuple(result.score)
+            multiplicity = result.complete ?
+                (stats.n_supports, stats.n_primary, stats.n_mean, stats.n_found) :
+                ("-", "-", "-", "-")
             seconds = sum(values(row.times))
             times = (get(row.times, k, 0.0) for k in STAGES)
             counts = (getfield(row.counts, k) for k in counters)
-            println(join((name, run, mode, row.status, row.stage, score..., row.ties, seconds,
-                          row.bytes, times..., counts...), '\t'))
+            println(join((name, run, result.status, result.reason, something(stats.timeout_stage, "-"),
+                          score..., multiplicity..., seconds, row.bytes, times..., counts...), '\t'))
             flush(stdout)
-            totals[row.status] = get(totals, row.status, 0) + 1
+            status = result.reason == :timeout ? :timeout : result.status
+            totals[status] = get(totals, status, 0) + 1
         end
-        println(stderr, "Julia $VERSION, $(Sys.MACHINE), $(timeout)s per search, run $run, $mode ", totals)
+        println(stderr, "Julia $VERSION, $(Sys.MACHINE), $(timeout)s per search, run $run ", totals)
     end
 end
 

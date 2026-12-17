@@ -76,26 +76,15 @@
         compare(problem(line)...)
     end
 
-    @testset "Three independent order choices on cap-tie" begin
-        lines = eachline(joinpath(@__DIR__, "fixtures", "caps.tsv"))
-        faces, actions = problem(only(line for line in lines if startswith(line, "cap-tie\t")))
+    @testset "Three independent order choices on one support" begin
+        lines = eachline(joinpath(@__DIR__, "fixtures", "selection.tsv"))
+        faces, actions = problem(only(line for line in lines if startswith(line, "three-way\t")))
         state = pt._rotation_state(faces, actions)
         @test pt._each_rotation((s, l) -> s == state.first.succ, state)
         full = enumerate_orders(state)
         @test length(full) == 216
-        # Reject one sector that occurs early in the product. Undetermined
-        # successors are zero; stale sectors from siblings would lose results.
-        first_group = pt._order_steps(state, eachindex(faces.incident), nothing)[2]
-        ids = reduce(vcat, faces.incident[first_group.edges])
-        r = first(i for i in ids if any(s -> s[i] != first(full)[i], full))
-        q = first(s[r] for s in full if s[r] != first(full)[r])
-        partial = Ref(false)
-        function prune(s)
-            s[r] == q || return false
-            partial[] |= any(iszero, s)
-            return true
-        end
-        @test enumerate_orders(state; prune) == filter(s -> s[r] != q, full)
-        @test partial[]
+        # Changing the traversal order must preserve all choices, up to reversal.
+        other = enumerate_orders(state; edge_order=randperm(rng, length(faces.incident)))
+        @test Set(min(s, invperm(s)) for s in full) == Set(min(s, invperm(s)) for s in other)
     end
 end

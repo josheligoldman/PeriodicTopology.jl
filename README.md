@@ -132,124 +132,86 @@ multiple adjacency paths that project to the same edge. For embeddings,
 `isequiv` checks the geometry of one canonical mapping. Symmetric graphs may
 admit other mappings with different geometric effects.
 
-## Find all optimal strong-ring tilings
+## Find an optimal tiling
+
+Use `natural_tiling(g)` for one `PeriodicComplex{3}`. Use `tiling_search(g)`
+for all optimal marked tilings, their exact scores and certificates. Both
+run the [same search](docs/tilings.md). It maximizes the number of tiles
+per primitive cell, then minimizes the mean and finally the variance of
+the total squared displacement error at the faces.
 
 ```julia
 using PeriodicTopology
 
 g = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
+cube = natural_tiling(g)
+@assert cube.rank_sizes == Dict(1=>1, 2=>3, 3=>3, 4=>1)
+
 result = tiling_search(g)
 @assert result.status == :unique
 @assert result.score == (T=1, μ=0, ν=0)
-@assert verify_tiling(g, result)
-cube = only(result.solutions).complex
-```
-
-[Strong-ring search](docs/strong-rings.md) maximizes the primitive tile count
-and then minimizes the mean and variance of a shared scalar displacement
-error, in that order. It returns all marked optima with exact rational scores.
-Check for `:unique`, `:multiple`, `:infeasible`, `:unresolved` or `:unsupported`
-before using a result. For a deadline pass `monitor=TilingMonitor(timeout=30)`.
-
-The previous cap-specific `tiling_search` and `TilingResult` are now
-`cap_tiling_search` and `CapTilingResult`. The `natural_tiling` convenience
-function still uses the cap rule.
-
-## Construct an optimal cap tiling
-
-```julia
-using PeriodicTopology
-
-g = PeriodicGraph("3 1 1 0 0 1 1 1 0 1 0 1 1 1 0 0")
-c = natural_tiling(g)
-@assert c.rank_sizes == Dict(1=>1, 2=>3, 3=>3, 4=>1)
-@assert PeriodicGraph(c, 1, 2, AdjacencyMode()) == g
-
-result = cap_tiling_search(g)
-@assert result.status == :global_optimum
-@assert result.score == (F=3, C=1)
-@assert result.ties_complete && length(result.solutions) == 1
+@assert only(result.solutions).complex == cube
 @assert verify_tiling(g, result)
 ```
-
-`natural_tiling(g)` returns one **cap tiling**. It maximizes tile count among
-fully symmetric strong-ring tilings whose removable families have no capped
-face on either side. A family is removable if skipping it in the current
-cyclic orders still gives a valid tiling. A side is capped if, at every rim
-vertex, the other polygons of that tile have total regular angle strictly
-below 180°. Protected families may have caps.
-
-`cap_tiling_search(g)` enumerates all inequivalent optimal boundaries by default.
-Each entry of `result.solutions` has a `complex` and a `certificate`.
-`result.complex` and `result.certificate` refer to the first entry. For one
-representative use `cap_tiling_search(g; all_optima=false)`. Both modes choose
-the same first winner for fixed labels. Relabeling can change which tied
-winner comes first. Distinct orders can produce different Dress symbols.
 
 The input must have a connected, simple three-periodic lift and a faithful
-crystallographic automorphism group, with the supplied lattice acting by
-translations. The algorithm uses integer translations and graph incidence.
-It makes no claim about a spatial realization. A supercell is reduced first.
-The result has vertex, edge, face and tile ranks 1 through 4 in the primitive
-presentation. `result.graph` gives that skeleton and `result.supercell` gives
-the input lattice in primitive coordinates.
+crystallographic automorphism group. The solver reduces supercells and
+uses graph incidence and integer translations. It needs no coordinates
+and makes no claim about a geometric realization. The output has ranks
+1 through 4 for vertices, edges, faces and tiles. `result.graph` gives the
+primitive skeleton and `result.supercell` expresses the input lattice in
+primitive coordinates.
 
-Use `cap_tiling_search` for the certificate, bounds, or a search that might have
-no solution. Both entry points accept the same optional limits.
+| `result.status` | Interpretation |
+| --- | --- |
+| `:unique` | One marked tiling attains the optimal score. |
+| `:multiple` | Several marked tilings tie on all three objectives. |
+| `:infeasible` | A complete search ruled out all admissible tilings. |
+| `:unresolved` | Pending work could change the answer. See `result.reason`. |
+| `:unsupported` | The input violates the assumptions of the search. |
 
-- `max_length=B` considers faces of length at most B. Strongness still holds
-  in the infinite lift. The search can certify global completeness before B.
-- `torus_limit=N` allows N proof rounds per candidate two-skeleton. Reaching
-  the limit leaves the decision open. Neither limit bounds wall time.
-- The default search has no cutoff. Ring enumeration, Gröbner completion,
-  face selection and group recognition can be expensive on large nets.
-  For each fixed set of faces, a native Julia solver synchronizes planar
-  vertex links and explores further orders as needed for eligibility or ties.
+For `:unique` and `:multiple`, each entry of `result.solutions` contains
+a `complex` and a `certificate`. Distinct tilings can share a set of faces
+and still have different Delaney–Dress symbols. `natural_tiling` returns
+the first winning complex in a deterministic order for fixed labels.
+Relabeling can change which tied winner comes first. For other statuses
+`natural_tiling` throws and `tiling_search` leaves `solutions` empty.
 
-For a cooperative wall-time deadline and exclusive stage timings, use a
-fresh monitor per graph. The deadline starts at construction and includes
+Read `result.statistics.n_primary`, `n_mean` and `n_found` on a completed
+search to count the distinct realizations remaining after each objective.
+The [algorithm notes](docs/tilings.md#reading-a-result) explain how to
+interpret incomplete results and replay certificates.
+
+### Limits and profiling
+
+The default search has no cutoff. Both entry points accept the same limits.
+
+- `max_length=B` considers rings up to length B. A completeness proof can
+  still establish a global result within that bound.
+- `torus_limit=N` allows N proof rounds per candidate two-skeleton. If
+  an open proof could affect the optimum or its multiplicity, the search
+  returns `:unresolved`.
+- `monitor=TilingMonitor(timeout=30)` gives the search a cooperative
+  deadline in seconds. A timeout yields `:unresolved` from `tiling_search`
+  with `result.reason == :timeout` and `result.statistics.timeout_stage`.
+
+Use a fresh monitor per graph. The clock starts at construction and includes
 compilation, so warm up the search first for comparable measurements.
 
 ```julia
 monitor = TilingMonitor(timeout=30)
-try
-    result = cap_tiling_search(g; monitor)
-    if result.status == :global_optimum
-        @assert verify_tiling(g, result; monitor)
-    end
-catch err
-    err isa TilingTimeout || rethrow()
-    @info "Deadline reached" stage=err.stage
-end
+result = tiling_search(g; monitor)
 times = tiling_profile(monitor)
 ```
 
-Timeouts unwind the search at polling points and leave the worker usable.
-Calls into external routines can overrun the budget before control returns.
-Use an external watchdog for a hard limit. Omitting the timeout collects
-timings without a deadline. Omitting the monitor disables instrumentation.
-Inspect `monitor.counts` for node, conflict, order and rejection counts.
-Use `TilingMonitor(trace=true)` to record the search decisions in `monitor.trace`. To [benchmark the search](benchmark/README.md) on 18 fixed nets
-and verify the returned witnesses, run the following from the package root.
-
-```bash
-julia --project=. benchmark/tilings.jl > results.tsv
-```
-
-| `result.status` | Interpretation |
-| --- | --- |
-| `:global_optimum` | Complete ring universe and certified optimal score |
-| `:bounded_optimum` | Optimal within the declared length bound |
-| `:feasible_incumbent` | Verified solution with a potentially better unresolved score |
-| `:infeasible` | No solution in `result.scope` (`:global` or `:bounded`) |
-| `:unresolved` | No certified solution yet and at least one open decision |
-
-`result.complex` and `result.score` are present for certified solutions.
-`result.upper_bound` bounds the face count F and corresponding tile
-count C in scope. An open bound equal to the best score leaves the score
-certified but `ties_complete=false`. A larger bound leaves optimality open.
-`natural_tiling` throws unless the requested search certifies an optimum. See [the algorithm notes](docs/tilings.md) for
-the proof strategy and how to read the certificate.
+`times` holds exclusive seconds by stage, including any interrupted stage.
+Passing the same monitor to `verify_tiling(g, result; monitor)` shares the
+remaining budget. Expiry during verification raises `TilingTimeout`.
+A long call between polling points can overrun the deadline. Use an
+external watchdog for a hard limit. To time a search without a deadline,
+use `TilingMonitor()`. Inspect `monitor.counts` for search counters or use
+`TilingMonitor(trace=true)` to record decisions in `monitor.trace`.
+See the [benchmarks](benchmark/README.md) for reproducible comparisons.
 
 ## Compute a Delaney–Dress symbol
 

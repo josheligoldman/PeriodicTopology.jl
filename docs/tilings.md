@@ -1,53 +1,30 @@
-# Optimal cap tilings
+# Strong-ring tilings
 
-Work in the intrinsic primitive cell of a connected simple three-periodic lift
-with faithful crystallographic action. Faces are globally strong lifted cycles
-selected in whole symmetry families. Each tile must be an embedded ball with
-spherical boundary, with two sides per disk and marked three-torus quotient.
-Closed cells may intersect in a disconnected subcomplex. All certificates
-refer to that primitive presentation.
+`tiling_search(g)` finds every optimal marked tiling of a connected
+three-periodic net with a faithful crystallographic action. Its faces are
+globally strong rings in complete symmetry families. For each primitive
+cell, compare the following quantities in order.
 
-## Finite search in the infinite graph
+1. Maximize the number of tiles T.
+2. Minimize the expected total squared window displacement error μ.
+3. Minimize the variance ν of the same total.
 
-A signed edge number is an index into `collect(edges(result.graph))`, negated
-for reverse traversal. A word starts at translation zero. A backwards step
-uses the positive edge's source in the next cell as its anchor. Rotation,
-translation and reversal define one boundary class. Revisiting a vertex
-orbit at a new translation is allowed.
+Keep every distinct marked tiling tied on all three objectives. Each tile
+must be an embedded ball with spherical boundary. Each face has two sides,
+and the marked quotient must be a three-torus. Closed cells may intersect
+in a disconnected subcomplex. These are topological conditions. The score
+needs no geometric placement and total rim length has no role in ranking.
 
-The search eliminates any polygon with a shortcut, since the shortcut splits
-it into shorter cycles. For the remaining isometric polygons, the module
-test keeps the translations. Contracting all translates of the quotient
-spanning tree preserves finite cycles injectively because the contracted
-edges form a forest. We reduce chains over the binary Laurent polynomial
-ring on three variables. Buchberger completion includes critical pairs with
-the inverse relations. A complete length batch is classified before inserting
-any of its generators.
+The solver sorts the winners by their
+[marked boundary keys](#enumerate-the-marked-realizations).
+For one result, `natural_tiling(g)` returns the first winning complex.
+See the [usage examples](../README.md#find-an-optimal-tiling) for limits,
+profiling and status codes.
 
-### A sharper stopping certificate
+## Primitive graph and signed symmetries
 
-In the contracted graph choose three words whose voltages are a basis of the
-translation lattice. There are finitely many relators expressing each chord
-as a product of powers of these words, together with the three pairwise
-commutators. Imposing these relations gives exactly the free abelian group of
-rank three. The three words commute and generate, and their voltages rule out
-any further relations among them.
-
-Thus any closed lifted walk is a product of conjugates of these relators
-and their inverses. On binary chains each conjugating path cancels with its
-reverse, leaving a translate of a relator chain. Once the ring module contains
-all these chains, it contains every finite cycle. No longer ring can be
-strong. Conversely, each finite relator walk splits into finitely many simple
-cycles, so this test eventually succeeds. This replaces the general metric
-bound in the appendix and can stop much earlier.
-
-## Reconstruction and optimality
-
-Maximize F, the number of selected face translation classes, subject to
-cap eligibility. A family contributes its full cardinality. Euler gives
-C = V − E + F for the tile count of every valid quotient. A tile must have at least three faces. Two disks making a
-sphere would have the same boundary, which is prohibited. Thus 3C ≤ 2F and
-F ≤ 3(E − V). Every valid rotation of a fixed set has the same score.
+Reduce the input to the intrinsic primitive cell. All certificates refer
+to that presentation.
 
 The equilibrium equations are equivariant under a normalizing automorphism.
 Its linear part permutes the directed equilibrium steps. Images of three
@@ -61,7 +38,51 @@ of a marked three-torus has degree det(A) for its induced matrix A on the
 lattice. Reversing the oriented edge also reverses its order. Together these
 signs determine how the symmetry must transport each sector.
 
-### Filtering vertex links
+## Finite search in the infinite graph
+
+A signed edge number is an index into `collect(edges(result.graph))`, negated
+for reverse traversal. A word starts at translation zero. A backwards step
+uses the positive edge's source in the next cell as its anchor. Rotation,
+translation and reversal define one boundary class. Revisiting a vertex
+orbit at a new translation is allowed.
+
+A ring is strong if no binary sum of strictly shorter cycles in the
+infinite lift gives its boundary. The search eliminates any polygon with
+a shortcut, since the shortcut splits it into shorter cycles. For the
+remaining isometric polygons, the module test keeps the translations.
+Contracting all translates of the quotient spanning tree preserves finite
+cycles injectively because the contracted edges form a forest. Reduce
+chains over the binary Laurent polynomial ring on three variables.
+Buchberger completion includes critical pairs with the inverse relations.
+Classify each length batch before inserting any of its generators.
+
+### Certifying catalogue completeness
+
+In the contracted graph choose three words whose voltages are a basis of the
+translation lattice. There are finitely many relators expressing each chord
+as a product of powers of these words, together with the three pairwise
+commutators. Imposing these relations gives exactly the free abelian group of
+rank three. The three words commute and generate, and their voltages rule out
+any further relations among them.
+
+Thus any closed lifted walk is a product of conjugates of these relators
+and their inverses. On binary chains each conjugating path cancels with its
+reverse, leaving a translate of a relator chain. Once the ring module contains
+all these chains, it contains every finite cycle. No longer ring can be
+strong. Conversely, each finite relator walk splits into finitely many simple
+cycles, so this test eventually succeeds.
+
+## Select face families
+
+A support selects whole ring families. Its weight F is the number of
+selected face translation classes, so each family contributes its full
+cardinality. For n primitive vertices and e edges, Euler gives
+T = n − e + F. Every strict deletion from a feasible support loses tiles.
+A tile needs at least three faces because two disks forming a sphere
+would have the same boundary. Thus 3T ≤ 2F. Setting q = e − n + 1 gives
+the feasible bounds q ≤ F ≤ 3(q − 1).
+
+### Necessary conditions
 
 Every edge needs at least two incident face occurrences. At each vertex,
 the outgoing signed edges are the vertices of its link and the face corners
@@ -71,13 +92,60 @@ are connected around a region even after that germ is removed. Thus a
 link with a cut vertex cannot work. Removing optional corners cannot
 repair either failure while keeping all germs.
 
-Once all faces are fixed we also require a planar link. This check must
-wait because deleting optional corners can restore planarity. Only the
-graph tests collapse parallel corners, after checking coverage. Rotations
-and verification use the full multigraph, including both germs of each
-quotient loop.
+A further test uses one binary column per face. Augment the quotient edge
+parities by the xy, xz and yz areas along the voltage paths. Their rank
+must reach at least q. The edge part has rank e − n − 2 for a marked
+torus, and the two-cycles supply the three independent coordinate areas.
+Deleting further faces cannot fix a rank deficiency.
 
-### Synchronized link rotations
+### Learning and hitting conflicts
+
+The search starts with the whole catalogue and deletes families. Failures
+of coverage, connectivity, biconnectivity or rank exclude all subsets.
+Planarity and compatible rotations work in the opposite direction.
+Deleting a corner can restore a planar link. To detect a conflict, test
+
+```text
+P = L ∧ (¬B ∨ R)
+L = all link components are planar
+B = every edge is covered at least twice and every link is connected without a cut vertex
+R = synchronized spherical orders exist
+```
+
+P is hereditary. Planarity restricts to subsets, and a subset satisfying B
+can inherit the synchronized orders of a superset satisfying P, since B
+persists under additions. Thus if P fails, delete each family whose
+removal preserves failure. The resulting inclusion-minimal conflict must
+lose at least one member in every valid tiling. The search appends this
+conflict to a shared ordered list.
+
+An omission hits a conflict when it removes a member of that conflict.
+At each split, take the earliest unhit conflict j. Try omitting each member
+in turn. Each older omission must still be the sole hit of some conflict
+before j. Descendants may append conflicts while a sibling is waiting.
+That sibling uses the original prefix to justify its omissions, then scans
+the extended list. For disjoint unhit conflicts, sum the lightest
+deletion cost in each to bound the remaining loss from below. Prune by
+weight only when a branch cannot even tie the best face count.
+
+When a support satisfies B and P, reconstruct the shells from one order
+and check the marked three-torus. A valid support dominates all its proper
+subsets by tile count. A conclusive failure excludes its subsets by the
+[insertion argument](#the-insertion-argument-for-supersets). An unfinished
+group proof keeps its weight as a pending bound. Retain one verified
+witness on each support attaining the highest feasible tile count.
+
+With m learned conflicts and k distinct participating families, the number
+of deletion sets visited is bounded by the smaller of 2^k and the sum of
+the numbers of minimal hitting sets of all m+1 prefixes. This accounts
+for support traversal alone. Shrink probes, rotation decisions, group
+tests and enumerating all winning orders have separate costs.
+
+## Synchronized link rotations
+
+The graph tests for planarity and connectivity collapse parallel corners.
+The rotations and their verification use the full multigraph, including
+both germs of each quotient loop.
 
 The solver seeks one planar embedding of each vertex link. The two germs
 of an edge have opposite orders on the same occurrence IDs. Point operations
@@ -96,7 +164,7 @@ Projecting the skeletons onto a vertex gives a PC-tree on its darts.
 Every C node refers to a shared flip and every P node to a shared bond.
 These references preserve correlations between different vertex orders.
 
-#### Local updates
+### Local updates
 
 The implementation maintains the **projections** of the dynamic SPQR
 decomposition. This specializes the [node expansion approach of Fink and
@@ -138,7 +206,7 @@ A wheel rim has only one external attachment and cannot be a free pole.
 Consequently a substitution can travel only to the remaining pole. We
 splice deferred definitions into the tree when its orbit is processed.
 
-#### Final orders and cost
+### Final orders and cost
 
 At queue exhaustion solve the flip equations by traversal. The remaining
 free stars give signed full-order relations between bonds. In each connected
@@ -168,19 +236,51 @@ expands the graph and recomputes all skeletons, exhaustive circular orders
 on small examples, and the previous backtracking solver. These comparisons
 provide regression coverage for the projection update argument.
 
-### Checking a complete rotation
+## Verify the structure of a support
 
-Reconstruction independently checks spherical multigraph links, then solves
-for integer potentials on the full face-side graph from scratch.
-An accepted sphere uses each physical face once and every physical edge
-twice in opposite directions. A connected circular link at each lifted
-vertex rules out pinches. The tile corners must correspond bijectively to the
-regions of the vertex links. Finally every symmetry must transport all face
-sides of each tile to the same translated tile.
+For a complete order, reconstruction checks spherical multigraph links,
+then solves for the integer translation of every signed face side in each
+connected shell. A nonzero residual around a cycle would identify the
+shell with a translate, so the shell would be infinite.
+
+Each region of a vertex link gives a cycle of abstract polygon corners.
+Each edge sector pairs two traversals in opposite directions. Check that
+distinct abstract vertices, edges and disks in each shell stay distinct
+in the lift. Two translates of the same vertex are allowed, but identifying
+two corners at the same lifted vertex would pinch the shell. A connected
+oriented shell must have Euler characteristic two. Finally every symmetry
+must transport all sides of each tile to the same translated tile.
+
+### The marked three-torus
+
+The quotient has already passed the closed, connected, orientable manifold
+checks. The voltage marking maps its fundamental group onto the translation
+lattice. The quotient is a three-torus exactly when this map is injective.
+This uses the classification for fundamental group ℤ³ and residual finiteness
+of compact three-manifold groups, as described in
+[Aschenbrenner, Friedl and Wilton, *3-Manifold Groups*](https://arxiv.org/pdf/1205.0202).
+
+The presentation contracts the same tree and uses the selected face words
+as relations. Three-cells cannot change the fundamental group. First check
+the integral abelianization. The face exponent vectors together with
+three words lifting a lattice basis must span the full integer chord
+lattice. Integral column operations detect torsion that a binary rank
+test could miss. After this filter, interleave two proof searches.
+
+1. Extend a partial Cayley graph and enforce each face relator at successive
+   vertices. A positive proof identifies the endpoints of every voltage-kernel
+   relator with the root. Every identification follows from a relation or
+   determinism. In the limit the group acts on the completed graph, so any
+   trivial word returns to the root after finitely many steps.
+2. Enumerate finite permutation actions. An action satisfying the face
+   relations where any kernel relator survives proves noninjectivity.
+   Residual finiteness guarantees such an action if the kernel is nontrivial.
+
+This tests the group itself. First homology alone cannot certify the torus.
 
 ### Why one witness suffices for ordinary validity
 
-This step concerns ordinary validity before applying the cap rule. If a valid tiling exists, the marked fundamental group of its
+If a valid tiling exists, the marked fundamental group of its
 two-skeleton is ℤ³. Any compatible spherical rotation then gives a
 three-thickening with this same group, hence a three-torus with open balls
 removed. In the marked cover, the finite boundary spheres generate the
@@ -197,7 +297,7 @@ Together these conditions exclude repeated attachments in a lifted tile.
 
 This argument concerns a fixed two-skeleton. A conclusive reconstruction
 failure excludes it. Exhausting a proof budget leaves an open decision.
-Different compatible orders can have different caps and tile incidences.
+Different compatible orders can have different tile boundaries and scores.
 
 ### The insertion argument for supersets
 
@@ -214,9 +314,13 @@ symmetries, regardless of insertion sequence. The marking survives.
 
 Consequently a conclusive ordinary failure of a compatible U closes all its
 subsets under these assumptions. A finite permutation obstruction also
-survives deletion of face relators. A failed cap test has neither implication.
+survives deletion of face relators.
 
-### All compatible orders
+## Enumerate the marked realizations
+
+For each support with maximum tile count, replay all signed choices
+modulo simultaneous reversal. Different orders of the same rings can
+give different neighbors across a face.
 
 Synchronization retains signed flip components and live bond components.
 Each projection intersection glues opposite orders along a labeled cut.
@@ -228,155 +332,101 @@ choices occur only once. A flip component has two root signs and a bond
 component is determined by its root cycle and the signed transport maps.
 
 The iterator tries each free successor at the root, propagating the signed
-generators until closed. Only inconsistent assignments, proper subcycles,
-and partial orders forcing an already observed removable cap can be discarded.
-The first active component fixes simultaneous reversal. Reversing other
-independent components remains a real choice. Each component that affects
-an original order can be recovered by collapsing its incident subtrees.
-Tests compare whole successor sets to direct sector enumeration.
+generators until closed. Reject inconsistent assignments and proper
+subcycles. The first active component fixes simultaneous reversal.
+Reversing other independent components remains a real choice. Recover
+each component that affects an original order by collapsing its incident
+subtrees. Tests compare whole successor sets to direct sector enumeration.
 
-### Removing families and testing caps
+Give every face its global catalogue index. For each lifted tile, sort
+the pairs of face index and translation, then subtract the first translation
+from every entry. Sorting the normalized boundaries gives the marked key
+of a realization, preserving multiplicities. Compare only keys expressed
+on a common labeling of the net. For a fixed labeling, full symmetry
+makes the key independent of the choice of graph automorphism.
 
-Delete entire families by skipping their occurrences in the existing cyclic
-orders, preserving the net. On the quotient dual multigraph the deleted
-edges must form a forest, including no loops or parallel cycles. Euler
-requires exactly one fewer tile per removed disk. Within each tree lift
-all tiles from one root, crossing from a side at offset p to its mate at q
-by shift p−q. Every shared vertex must belong to each disk on the path
-between the tiles. Count the union of translated tile vertices and compare
-with the sum of tile vertex counts minus deleted rim lengths. Each present
-vertex contributes its number of restricted forest components to the latter,
-so equality detects exactly the forbidden contacts.
+## Exact resistance scores
 
-Tree gluing along disks gives balls. The path condition prevents further
-vertex identifications, and chordlessness excludes additional shared edges
-or surviving internal faces. For a single family, transitivity of the edges
-and existence of a leaf force a star or pair. Scan one representative star
-for extra center or sibling contacts, batching expensive intersections by
-tile pair and relative shift. Verification uses the general forest check.
+Pin one primitive vertex and assign one scalar to each other vertex, plus
+three free lattice increments. A lifted vertex (i,z) has feature vector
+φ(i,z) = (êᵢ,z), where the pinned vertex has êᵢ = 0. Each undirected
+edge (i,j,s) contributes one row φ(j,s) − φ(i,0) to B, including loops.
+Factor L = BᵀB once per graph by rational LDLᵀ.
 
-At every corner of one signed side, sum the regular angles of its tile's
-other incident faces. A cap requires strict inequality below 180° everywhere
-on that side. A two-dart region always passes. For three darts, the other
-two polygons must be (3,3), (3,4) or (3,5) up to exchange. Longer regions fail.
-This gives a single scan of 2M darts. A cap is forbidden exactly when its
-family can be removed. Verification independently sums exact angles.
+For a face f use one load h per translation class. Average the features
+of its distinct lifted vertices and subtract half the sum of the two
+incident tile averages. For each side, if the tile representative contains
+f+t, shift its centroid by −t before subtracting. This applies even when
+both sides name the same tile class.
 
-### Validity intervals and reusable exclusions
+Draw a single centered Gaussian vector X of covariance L⁻¹ for all faces.
+The displacement error at face f is hᵀX. Summing its square over the
+faces gives a total whose mean μ and variance ν are
 
-For valid A contained in valid U, any realization of U restricts to a valid
-A. In the lift a removed disk d has rim bounding a finite binary A-chain b.
-The cycle d+b bounds finitely many U-tiles. Among removed disks only d
-crosses this finite cut. A dual quotient cycle through d would lift to a
-cycle or a doubly infinite path crossing the cut once, both impossible.
-For each vertex outside d, the corners of b there form an even link
-subgraph. Adding whole A-tile boundaries from its region decomposition
-removes the vertex from b. All U-tiles through that vertex now have the
-same cut color, giving the path condition. Both tests pass to subforests.
+```text
+μ = sum over faces of hᵀL⁻¹h
+A = sum over faces of (L⁻¹h) hᵀ
+ν = 2 tr(A²) = 2 sum over i,j of A[i,j] A[j,i]
+```
 
-Thus a failed inherited deletion excludes its subsets. Removability depends
-only on the selected mask, while cap sides depend on the order. All protected
-families are mandatory below this parent. Only a successful *joint* deletion
-certifies that the protected set alone is valid.
-
-A cap surviving a legal merge was capped before the merge. For the strength
-argument, group consecutive rim edges by neighboring polygon on the coarse
-cap. At a change the two neighbors share a spoke and one is triangular,
-the other at most pentagonal. A triangular run has one edge by chordlessness.
-A deleted disk touching the rim must follow a rim edge because the graph
-survives and a coarse corner has at most three edges. A maximal shared
-segment of m edges spans b ≤ m complete runs between spokes. Adding their
-polygons modulo two replaces the segment and spokes by a walk of length
-at most 2 ceil(b/2) ≤ m+1, since nontriangular runs cannot be consecutive.
-A deleted disk of length six or more would thus be generated by shorter
-cycles. At a fine three-edge corner the triangle must persist by
-chordlessness and any new neighbor has length at most five. Two-edge
-corners already pass. This proves persistence in the refinement direction.
-
-A valid mask with no eligible order now excludes all supersets. Restrict
-any larger valid realization to that mask. An offending family is removable
-upstairs by the interval argument and its cap persists. A single bad order
-is insufficient. Forced corner regions or a tetrahedron with a certified
-connected exterior can sometimes resolve the question without exhausting
-the iterator. Forced tetrahedron omissions are scoped to the certified
-interval. Partial sector clauses apply only to one mask.
-
-### Conflict search and cost
-
-Each node requires I and allows U. Check coverage, connected links without
-articulation, and Euler bounds. Binary edge parity columns augmented by
-the xy, xz, yz areas along the voltage paths must have rank at least
-E−V+1. The edge part has rank E−V−2 for a marked torus and two-cycles
-supply the three independent coordinate areas. A failed rank test excludes
-subsets but does not certify a rotation conflict.
-
-For shrinking, test P = L ∧ (¬B ∨ R), where L tests component-wise
-planarity, B checks coverage and biconnectivity, and R is synchronized
-spherical feasibility. P is hereditary since planarity restricts and B
-persists under additions. Incomplete planar masks pass P. Minimize either
-a failure of P or a valid all-order cap failure by probing each member,
-including required ones. A failed inherited deletion cannot hide a valid
-subset. A passing order excludes every contained valid cap conflict.
-
-For a minimal conflict D, branch on the first omitted member of D minus I.
-Require every preceding member. Empty optional support closes a branch
-and singleton support forces an omission. Pack disjoint optional supports
-and subtract the cheapest deletion in each from F(U). Defer equal bounds
-until the common score search finishes. Enumerate tied orders only on
-winning masks. Keys record unsigned global face IDs and relative translations
-on each tile, preserving multiplicity. Compare different input labelings
-only after transporting them to common labels.
-
-With k families appearing in either kind of minimal conflict, maximum width
-h ≥ 2, the selection tree has O*(βₕᵏ) nodes, where the sum of βₕ to powers
-−1 through −h is one. This excludes up to r shrink probes per conflict,
-possibly exponential order traversal, marked group recognition and output.
-Unit conflicts only propagate. The O(MΔ) synchronization target above covers
-a first order. It gives no bound on the number of alternatives.
-
-## The marked three-torus
-
-The quotient has already passed the closed, connected, orientable manifold
-checks. The voltage marking maps its fundamental group onto the translation
-lattice. The quotient is a three-torus exactly when this map is injective.
-This uses the classification for fundamental group ℤ³ and residual finiteness
-of compact three-manifold groups, as described in
-[Aschenbrenner, Friedl and Wilton, *3-Manifold Groups*](https://arxiv.org/pdf/1205.0202).
-
-The presentation contracts the same tree and uses the selected face words
-as relations. Three-cells cannot change the fundamental group. Two finite
-steps are interleaved until one gives a witness.
-
-1. Extend a partial Cayley graph and enforce each face relator at successive
-   vertices. A positive proof identifies the endpoints of every voltage-kernel
-   relator with the root. Every identification follows from a relation or
-   determinism. In the limit the group acts on the completed graph, so any
-   trivial word returns to the root after finitely many steps.
-2. Enumerate finite permutation actions. An action satisfying the face
-   relations where any kernel relator survives proves noninjectivity.
-   Residual finiteness guarantees such an action if the kernel is nontrivial.
-
-This tests the group itself. First homology alone cannot certify the torus.
+Use exact arbitrary-precision rationals. Compute μ for each distinct
+maximum-tile realization and ν only for the global minimum-mean finalists,
+including a sole winner for reporting. A need not be symmetric. Squaring its
+entries independently gives the wrong variance. The implementation streams
+the loads with O(p²) matrix storage, p = n + 2. Dense arithmetic costs
+O(p³) for the factorization and O(Fp²) per realization, excluding bit growth.
 
 ## Reading a result
 
-- `enumeration` contains the tested length bound, a completeness flag,
-  strong boundary words and the decisions for isometric candidates.
-  `orbits` indexes the resulting strong-ring list.
-- `certificate.faces.words` lists the selected oriented polygons. Its
-  `occurrences` table stores the face, step, signed edge and physical edge
-  anchor. `successor[r]` gives the next occurrence in the edge rotation.
+Each winner in `result.solutions` has a `complex` and a `certificate`.
+The result stores common data once.
+
+- `result.graph` is the primitive graph. `result.symmetries` contains
+  the symmetry action on it.
+- `result.enumeration` contains the tested length bound, a completeness
+  flag, strong boundary words and the decisions for isometric candidates.
+  `result.orbits` groups the strong words by symmetry.
+
+For each winner, the following fields belong to its certificate.
+
+- `ids` indexes the global catalogue. `faces.words` lists the selected
+  oriented polygons. The `faces.occurrences` table stores the face, step,
+  signed edge and physical edge anchor. `successor[r]` gives the next
+  occurrence in the edge rotation.
 - `lift.tiles` lists the signed face sides per tile. `lift.location[side]`
   gives the tile index and face translation relative to that tile.
   `links` holds the link regions and `spheres` the lifted boundary counts
-  and corners. These fields are all under `certificate`.
+  and corners.
 - `actions` and `tile_maps` follow the order of `result.symmetries`. They
   retain the edge, face, occurrence and translated tile images.
-- Direct certificates include a positive Cayley proof in `torus`.
-  Inherited certificates reference a directly verified `ancestor` and a
-  `removed` family mask. Replay checks the ancestor, forest and restricted
-  order before checking the submitted eligible order. `capped` records
-  whether either side of each local disk is capped.
-- `verify_tiling(g, result)` checks all solutions and rejects duplicate
-  boundary keys. It checks eligibility and scores independently. Global
-  optimality and completeness of ties still require search.
+- `torus` contains the positive Cayley proof of the marking.
+
+`verify_tiling(g, result)` independently rebuilds the catalogue, replays
+the rotation and gluing data, checks the marking proof, recomputes the scores
+and checks that the returned keys are distinct. Exhaustion of alternatives
+is established by the search.
+
+The fields of `result.statistics` count candidates at each stage.
+
+| Field | Candidates counted |
+| --- | --- |
+| `n_supports` | Sets of faces attaining the maximum tile count |
+| `n_primary` | Distinct marked tilings on those face sets |
+| `n_mean` | Maximum-tile tilings attaining the minimum mean |
+| `n_found` | Final optima after comparing variances |
+
+Only completed counts are definitive. On a cooperative timeout,
+`result.status` is `:unresolved` and `result.statistics.timeout_stage`
+records the interrupted stage. Where available, `result.upper_bound`
+bounds the global tile count and `result.incumbent` holds a verified
+structural witness. Its mean or variance may still be missing.
+A competitive pending group proof also prevents a uniqueness claim, even
+when it can only tie the tile count. A finite length bound that stops before
+the catalogue certificate gives `:unresolved` with scope `:bounded`.
+An input outside the net assumptions gives `:unsupported`.
+
+When available, `result.statistics.selection` records the total number
+of families `n`, the number of distinct families in learned conflicts
+`k`, their maximum conflict size `h` and the number of learned conflicts
+`m`. These describe the conflicts encountered during optimization.
+Finding the optimum does not require enumerating all possible conflicts.

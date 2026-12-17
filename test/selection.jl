@@ -1,24 +1,19 @@
-@testset "Weighted disjoint conflict packing and first omissions" begin
+@testset "Disjoint conflict packing upper bound" begin
     pt = PeriodicTopology
     rng = MersenneTwister(44)
     for n in 2:8, _ in 1:40
         weights = rand(rng, 1:7, n)
         available = bitrand(rng, n)
-        required = bitrand(rng, n) .& available
-        sel = pt._Selection(required, available, Int[], sum(weights[available]))
-        conflicts = [pt._Conflict(findall(bitrand(rng, n)), :local) for _ in 1:4]
-        filter!(d -> !isempty(d.members), conflicts)
-        upper, split = pt._bounds(sel, conflicts, weights, sum(weights), nothing)
+        sel = pt._Selection(available, Int[], sum(weights[available]))
+        edges = [sort!(findall(bitrand(rng, n)); by=i -> weights[i]) for _ in 1:4]
+        filter!(!isempty, edges)
+        j, upper = pt._unhit!(falses(n), edges, sel, weights, 0, nothing)
+        @test j == something(findfirst(edge -> all(available[edge]), edges), 0)
         for bits in 0:(1<<n)-1
             candidate = [isodd(bits >> (i-1)) for i in 1:n]
-            all(candidate[required]) && !any(candidate[.!available]) || continue
-            any(d -> all(candidate[d.members]), conflicts) && continue
+            any(candidate[.!available]) && continue
+            any(edge -> all(candidate[edge]), edges) && continue
             @test sum(weights[candidate]) <= upper
-            isnothing(split) && continue
-            branches = count(eachindex(split)) do j
-                !candidate[split[j]] && all(candidate[split[1:j-1]])
-            end
-            @test branches == 1
         end
     end
     # Component 1 is a trivial edge; component 2 is nonplanar K3,3.
@@ -30,75 +25,96 @@
     @test !pt._planar_link(disconnected)
 end
 
-@testset "Score and tie completeness" begin
+# Test P without the Euler bound. An incomplete planar subset passes, even
+# when it has no spherical order on the full set of edge germs.
+function local_conflict(result, members)
     pt = PeriodicTopology
-    @test pt._outcome(4, 4, true, true) == (:global_optimum, false)
-    @test pt._outcome(4, 3, true, true) == (:global_optimum, true)
-    @test pt._outcome(4, 5, true, true) == (:feasible_incumbent, false)
-    @test pt._outcome(4, 0, false, true) == (:bounded_optimum, true)
-    @test pt._outcome(4, 0, true, false) == (:global_optimum, false)
-    @test pt._outcome(0, 1, true, true) == (:unresolved, false)
-    # Two masks with the same face count but very different perimeter.
-    ctx = (; best=2, winners=NamedTuple[])
-    for (ids, lengths) in (([1,2], [3,3]), ([1,3], [3,10]))
-        pt._record!(ctx, (; ids, lengths))
+    ids = sort!([i for j in members for i in result.orbits[j]])
+    net = pt._VoltageGraph(result.graph)
+    faces = pt._FaceSet(net, result.enumeration.rings[ids])
+    covered = all(ids -> length(ids) >= 2, faces.incident)
+    for (v, star) in enumerate(faces.net.out)
+        index = Dict(germ => i for (i, germ) in enumerate(star))
+        link = Graphs.SimpleGraph(length(star))
+        for (a, b) in faces.corners[v]
+            Graphs.add_edge!(link, index[pt._germ(faces, a)], index[pt._germ(faces, b)])
+        end
+        covered &= Graphs.is_connected(link) && isempty(Graphs.articulation(link))
+        for components in Graphs.connected_components(link)
+            length(components) <= 4 && continue
+            sub, _ = Graphs.induced_subgraph(link, components)
+            edges = Tuple.(collect(Graphs.edges(sub)))
+            isnothing(pt._rigid_orders(length(components), edges)) && return true
+        end
     end
-    @test length(ctx.winners) == 2
-    @test sum(ctx.winners[1].lengths) != sum(ctx.winners[2].lengths)
+    covered || return false
+    found = false
+    actions = pt._face_actions(faces, result.symmetries)
+    RotationReference.orders(faces, actions) do _, _
+        found = true
+    end
+    return !found
 end
 
-@testset "Replay the submitted solution collection" begin
+function check_conflicts(result, trace, witnesses)
+    for event in trace
+        event.event == :learn || continue
+        faces = [i for j in event.members for i in result.orbits[j]]
+        @test !any(w -> issubset(faces, w.ids), witnesses)
+        @test local_conflict(result, event.members)
+        for j in event.members
+            @test !local_conflict(result, setdiff(event.members, (j,)))
+        end
+    end
+end
+
+@testset "Complete selection and deterministic representative" begin
     pt = PeriodicTopology
-    fixtures = joinpath(@__DIR__, "fixtures", "caps.tsv")
-    for line in eachline(fixtures)
+    for line in eachline(joinpath(@__DIR__, "fixtures", "selection.tsv"))
         name, key = split(line, '\t')
         graph = PeriodicGraph(key)
-        full = cap_tiling_search(graph)
-        single = cap_tiling_search(graph; all_optima=false)
-        @test full.score == single.score
-        @test full.complex == single.complex
-        @test full.certificate.successor == single.certificate.successor
-        @test !single.ties_complete && length(single.solutions) == 1
-        @test verify_tiling(graph, single)
-        corrupt = deepcopy(full)
-        w = last(corrupt.solutions).certificate
-        w.capped[1] ⊻= true
-        @test !verify_tiling(graph, corrupt)
-        w.capped[1] ⊻= true
+        result = tiling_search(graph)
+        @test result.complete && verify_tiling(graph, result)
+        @test natural_tiling(graph) == first(result.solutions).complex
+        if name == "three-way"
+            @test result.status == :multiple
+            @test result.score == (T=20, μ=14591//5040, ν=1142479871//622339200)
+            stats = result.statistics
+            @test (stats.n_supports, stats.n_primary, stats.n_mean, stats.n_found) ==
+                  (1, 216, 6, 3)
+            boundaries = [pt._boundary_key(s.certificate) for s in result.solutions]
+            @test issorted(boundaries) && allunique(boundaries)
+            duplicate = deepcopy(result)
+            duplicate.solutions[end] = first(duplicate.solutions)
+            @test !verify_tiling(graph, duplicate)
+        else
+            # The close-packed layers admit the entire triangle catalogue.
+            @test length(only(result.solutions).certificate.ids) ==
+                  length(result.enumeration.rings)
+            @test result.score.T == (name == "hcp" ? 6 : 12)
+        end
+
+        # Replay must check the last winner as carefully as the first.
+        corrupt = deepcopy(result)
+        solution = last(corrupt.solutions)
+        w = solution.certificate
         i = first(w.lift.tiles[1])
         x, z = w.lift.location[i]
         w.lift.location[i] = (x, z+SA[1,0,0])
         @test !verify_tiling(graph, corrupt)
         w.lift.location[i] = (x, z)
-        if name == "cap-tie"
-            push!(corrupt.solutions, first(corrupt.solutions))
-            @test !verify_tiling(graph, corrupt)
-            pop!(corrupt.solutions)
-            bad = merge(w.torus, (; method=:permutation))
-            corrupt.solutions[end] = pt._TilingSolution(last(corrupt.solutions).complex,
-                                                       merge(w, (; torus=bad)))
-            @test !verify_tiling(graph, corrupt)
-        else
-            @test !isnothing(w.ancestor)
-            w.removed[1] ⊻= true
-            @test !verify_tiling(graph, corrupt)
-            w.removed[1] ⊻= true
-            empty!(w.ancestor.torus.presentation.kernel)
-            @test !verify_tiling(graph, corrupt)
-        end
-        failed = deepcopy(full)
-        failed.certificate.ids[1] = 0
-        @test !verify_tiling(graph, failed)
-        wrong = CapTilingResult(full.status, full.scope, (F=1, C=1), full.upper_bound,
-                             full.solutions, full.ties_complete, full.graph, full.supercell,
-                             full.symmetries, full.enumeration, full.orbits)
-        @test !verify_tiling(graph, wrong)
+        bad = merge(w.torus, (; method=:permutation))
+        corrupt.solutions[end] = pt._TilingSolution(solution.complex, merge(w, (; torus=bad)))
+        @test !verify_tiling(graph, corrupt)
+        corrupt.solutions[end] = solution
+        w.ids[1] = 0
+        @test !verify_tiling(graph, corrupt)
     end
 end
 
 @testset "Nested cooperative deadlines" begin
     pt = PeriodicTopology
-    for stage in (:conflicts, :coarsening, :caps, :rotations, :ties, :verification)
+    for stage in (:conflicts, :rotations, :mean, :variance, :verification)
         m = TilingMonitor()
         pt.tiling_stage!(m, :selection)
         pt._during(m, stage) do

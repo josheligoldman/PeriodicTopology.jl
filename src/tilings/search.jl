@@ -75,7 +75,8 @@ and variance ν of the common scalar interface error. Both scores are exact.
 A complete result has status `:unique`, `:multiple` or `:infeasible`.
 A deadline, an incomplete catalogue or a competitive open marking proof
 returns `:unresolved`. A net outside the input hypotheses is `:unsupported`.
-Use [`cap_tiling_search`](@ref) for the separate cap rule.
+Solutions are ordered by their marked boundary keys. See [`natural_tiling`](@ref)
+to retrieve the first optimal complex directly.
 """
 function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing,
                        monitor=nothing)
@@ -147,4 +148,23 @@ function tiling_search(g::PeriodicGraph{3}; max_length=nothing, torus_limit=noth
     return TilingResult(status, reason, scope, complete, score, solutions,
                         incumbent, bound, stats, data.graph, data.supercell,
                         data.symmetries, enumeration, orbits)
+end
+
+"""
+    natural_tiling(g::PeriodicGraph{3}; max_length=nothing, torus_limit=nothing, monitor=nothing)
+
+Return an optimal strong-ring tiling as a primitive `PeriodicComplex{3}`.
+For exact ties, choose the first marked boundary in [`tiling_search`](@ref)
+order. Use that search for all solutions, certificates or incomplete results.
+"""
+function natural_tiling(g::PeriodicGraph{3}; kwargs...)
+    result = tiling_search(g; kwargs...)
+    if result.status == :infeasible
+        throw(ArgumentError("no admissible strong-ring tiling"))
+    elseif result.status == :unsupported
+        throw(ArgumentError("unsupported periodic graph ($(result.reason))"))
+    elseif result.status == :unresolved
+        error("tiling search unresolved ($(result.reason)), use tiling_search to inspect bounds")
+    end
+    return first(result.solutions).complex
 end

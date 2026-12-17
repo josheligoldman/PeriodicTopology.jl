@@ -91,16 +91,15 @@ end
 
 # The live search path only changes edge counts for the omitted family.
 mutable struct _Selection
-    required::BitVector
     available::BitVector
     coverage::Vector{Int}
     weight::Int
 end
-_Selection(cat) = _Selection(falses(length(cat.orbits)), trues(length(cat.orbits)),
-                             length.(cat.universe.incident), length(cat.family))
+_Selection(cat) = _Selection(trues(length(cat.orbits)), length.(cat.universe.incident),
+                             length(cat.family))
 
 function _omit!(sel, cat, o, omit)
-    @assert sel.available[o] == omit && !sel.required[o]
+    @assert sel.available[o] == omit
     sel.available[o] = !omit
     sign = omit ? -1 : 1
     sel.weight += sign * cat.weights[o]
@@ -109,37 +108,8 @@ function _omit!(sel, cat, o, omit)
     end
 end
 
-struct _Conflict
-    members::Vector{Int}
-    kind::Symbol
-end
-
-# Unit propagation is handled by the caller. Only the optional parts must be
-# disjoint to debit the least possible loss for each packed conflict.
-function _bounds(sel, conflicts, weights, capacity, monitor)
-    used = falses(length(weights))
-    loss = 0
-    split = nothing
-    for conflict in conflicts
-        _poll!(monitor)
-        all(i -> sel.available[i], conflict.members) || continue
-        h = filter(i -> !sel.required[i], conflict.members)
-        isempty(h) && return 0, h
-        if isnothing(split) || length(h) < length(split)
-            split = h
-        end
-        if !any(i -> used[i], h)
-            used[h] .= true
-            loss += minimum(i -> weights[i], h)
-        end
-    end
-    return min(capacity, sel.weight-loss), split
-end
-
-# The predicate is either !P or "valid but no eligible realization".
-# In the latter case, validity is checked by restricting the verified parent.
-# Neither a passing probe nor a failed deletion can contain a smaller conflict
-# of that kind. Required families must be probed too for a GLOBAL exclusion.
+# Shrink only a hereditary incompatibility. Once dropping a family gives
+# a compatible subset, no subsequent deletion can make it incompatible.
 function _shrink(fails, mask, monitor)
     support = copy(mask)
     for i in findall(mask)
@@ -149,17 +119,4 @@ function _shrink(fails, mask, monitor)
         fails(support) || (support[i] = true)
     end
     return findall(support)
-end
-
-function _learn!(ctx, kind, members, original)
-    isempty(members) && error("empty conflict")
-    _count!(ctx.monitor, kind == :local ? :local_conflicts : :cap_conflicts)
-    _trace!(ctx.monitor, (; event=:learn, kind, original, members))
-    # A smaller exclusion subsumes every previously learned superset.
-    filter!(d -> !issubset(members, d.members), ctx.conflicts)
-    push!(ctx.conflicts, _Conflict(members, kind))
-    for i in members
-        ctx.participation[i] += 1 / length(members)
-    end
-    return nothing
 end

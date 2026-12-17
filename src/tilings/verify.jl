@@ -24,39 +24,11 @@ function _preserves_sectors(action, occurrences, succ)
     return true
 end
 
-# Independent of the fast region scan. Group polygons by the lifted tile
-# vertex and sum their regular angles as exact rational fractions of π.
-function _replay_caps(faces, lift, monitor)
-    capped = falses(length(faces.words))
-    angles = [1 - 2//length(word) for word in faces.words]
-    for tile in lift.tiles
-        _poll!(monitor)
-        sums = Dict{_LiftedVertex,Rational{BigInt}}()
-        for side in tile
-            z = last(lift.location[side])
-            for i in faces.ranges[abs(side)]
-                _poll!(monitor)
-                vertex = _rim_vertex(faces.net, faces.occurrences[i], z)
-                sums[vertex] = get(sums, vertex, 0) + angles[abs(side)]
-            end
-        end
-        for side in tile
-            f = abs(side)
-            z = last(lift.location[side])
-            capped[f] |= all(faces.ranges[f]) do i
-                vertex = _rim_vertex(faces.net, faces.occurrences[i], z)
-                sums[vertex] - angles[f] < 1
-            end
-        end
-    end
-    return capped
-end
-
 _symmetry_data(s) = (s.image, s.shifts, s.basis)
 _action_data(a) = (_symmetry_data(a.symmetry), a.orientation, a.edges, a.faces, a.occurrences)
 
-# Rebuild all derived data, including the signed shifts, before using any
-# supplied side or corner information to validate a coarsening.
+# Rebuild the signed shifts and incidences from the catalogue before
+# comparing the supplied order and lifted cells.
 function _replay_cells(cat, w, monitor)
     ids = w.ids
     isempty(ids) && return false
@@ -81,77 +53,8 @@ end
 
 function _positive_proof(w, net, monitor)
     # _verify_torus_certificate also accepts valid *negative* proofs.
-    return isnothing(w.ancestor) && !any(w.removed) && !isnothing(w.torus) &&
-           w.torus.method == :cayley &&
+    return !isnothing(w.torus) && w.torus.method == :cayley &&
            _verify_torus_certificate(net, w.faces.words, w.torus, monitor)
-end
-
-function _replay_marking(cat, w, ancestors, monitor)
-    length(w.removed) == length(cat.orbits) || return false
-    ancestor = w.ancestor
-    net = cat.universe.net
-    isnothing(ancestor) && return _positive_proof(w, net, monitor)
-    isnothing(w.torus) && any(w.removed) || return false
-    if !haskey(ancestors, ancestor)
-        length(ancestor.removed) == length(cat.orbits) || return false
-        _replay_cells(cat, ancestor, monitor) || return false
-        _positive_proof(ancestor, net, monitor) || return false
-        ancestors[ancestor] = _coarsening(ancestor, cat.family, monitor)
-    end
-    before = _mask(cat, ancestor.ids)
-    after = _mask(cat, w.ids)
-    any(after .& w.removed) && return false
-    before == (after .| w.removed) || return false
-    _deletable(ancestors[ancestor], w.removed, monitor) || return false
-    inherited = _restrict_order(ancestor, w.faces, w.ids, monitor)
-    _valid_rotations(w.faces, inherited) || return false
-    all(a -> _preserves_sectors(a, w.faces.occurrences, inherited), w.actions) || return false
-    links = _spherical_links(w.faces, inherited, invperm(inherited))
-    return !isnothing(links) && !isnothing(_reconstruct(w.faces, w.actions, inherited, links))
-end
-
-"""
-    verify_tiling(g::PeriodicGraph{3}, result; monitor=nothing)
-
-Replay each cap tiling, positive marking proof, eligibility, score and
-distinctness without searching. Optimality and tie completeness require search.
-"""
-function verify_tiling(g::PeriodicGraph{3}, result::CapTilingResult; monitor=nothing)
-    return _during(monitor, :verification) do
-        _verify_tiling(g, result, monitor)
-    end
-end
-
-function _verify_tiling(g, result, monitor)
-    isempty(result.solutions) && return false
-    cat = _replay_catalogue(g, result, monitor)
-    isnothing(cat) && return false
-    orbits = cat.orbits
-    ancestors = IdDict{Any,_Coarsening}()
-    seen = Set{Vector{Vector{Tuple{Int,_Offset}}}}()
-    for solution in result.solutions
-        _poll!(monitor)
-        w = solution.certificate
-        _replay_cells(cat, w, monitor) || return false
-        _replay_marking(cat, w, ancestors, monitor) || return false
-        result.score == (; F=length(w.ids), C=length(w.lift.tiles)) || return false
-        _tiling_complex(w.faces, w.lift) == solution.complex || return false
-        capped = _replay_caps(w.faces, w.lift, monitor)
-        capped == w.capped || return false
-        if any(capped)
-            cache = _coarsening(w, cat.family, monitor)
-            removed = falses(length(orbits))
-            for o in unique(cat.family[w.ids[capped]])
-                removed[o] = true
-                _deletable(cache, removed, monitor) && return false
-                removed[o] = false
-            end
-        end
-        key = _boundary_key(w, monitor)
-        key in seen && return false
-        push!(seen, key)
-    end
-    return true
 end
 
 function _replay_catalogue(g, result, monitor)

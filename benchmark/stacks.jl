@@ -5,7 +5,7 @@ using PeriodicTopology
 using StaticArrays: SA
 
 const PT = PeriodicTopology
-const STAGES = (:selection, :coarsening, :reconstruction, :rotations, :caps, :conflicts)
+const STAGES = (:selection, :rotations, :reconstruction, :torus)
 
 # One quotient site per triangular layer. Step indices are zero based.
 function stack(p)
@@ -39,66 +39,50 @@ function prepare(p, budget)
     orbits = PT._face_orbits(rings, actions)
     length(net.out) == p && length(rings) == 8p && length(orbits) == 4p ||
         error("Unexpected close-packed catalogue at p=$p")
-    cat = PT._Catalogue(faces, actions, orbits, m)
-    PT.tiling_stage!(m, :validation)
-    w = PT._direct(PT._CapSearch(cat, 64, m, false), trues(4p))
-    w isa Symbol && error("Full stack failed validation at p=$p ($w)")
-    return cat, (; witness=w, cache=PT._coarsening(w, cat.family, m))
+    return PT._Catalogue(faces, actions, orbits, m)
 end
 
 function check_winner(ctx, p)
-    ctx.best >= ctx.pending && !isempty(ctx.winners) || error("Unresolved stack p=$p")
-    w = first(ctx.winners)
-    ctx.best == length(w.ids) == 6p+6 && length(w.lift.tiles) == p+6 ||
-        error("Expected C=$(p+6) for p=$p")
-    # Replay once per measurement outside the timer, reusing the prevalidated
-    # catalogue and checking every potentially violating family by the forest test.
+    PT._primary_reason(ctx) == :ready || error("Unresolved stack p=$p")
+    w = only(ctx.winners)
+    ctx.best == length(w.ids) == 8p && length(w.lift.tiles) == 3p ||
+        error("Expected T=$(3p) for p=$p")
+    # Replay the selected support and the marking proof outside the timer.
     cat = ctx.cat
-    PT._replay_cells(cat, w, nothing) && PT._replay_marking(cat, w, IdDict(), nothing) ||
+    PT._replay_cells(cat, w, nothing) && PT._positive_proof(w, cat.universe.net, nothing) ||
         error("Invalid stack witness at p=$p")
-    capped = PT._replay_caps(w.faces, w.lift, nothing)
-    capped == w.capped || error("Incorrect cap flags at p=$p")
-    cache = PT._coarsening(w, cat.family, nothing)
-    removed = falses(length(cat.orbits))
-    for o in unique(cat.family[w.ids[capped]])
-        removed[o] = true
-        PT._deletable(cache, removed) && error("Removable capped family at p=$p")
-        removed[o] = false
-    end
     return length(w.lift.tiles)
 end
 
-function measure(p, cat, parent, budget)
-    # Each repetition starts with empty search caches. Enter through the
-    # ordinary inheritance path, initially restricting by an empty deletion.
+function measure(p, cat, budget)
     m = TilingMonitor(; timeout=budget)
-    ctx = PT._CapSearch(cat, nothing, m, false)
+    ctx = PT._PrimarySearch(cat, nothing, m)
     PT.tiling_stage!(m, :selection)
-    elapsed = @timed PT._visit!(ctx, PT._Selection(cat), parent)
+    elapsed = @timed PT._select!(ctx)
     PT.tiling_stage!(m, :idle)
     times = tiling_profile(m)
-    c = m.counts
     tiles = check_winner(ctx, p)
-    optional = c.nodes == 1 ? length(cat.orbits) - c.pinned - c.forced : missing
-    return (tiles, c.nodes, c.pinned, c.forced, optional, elapsed.time, elapsed.bytes,
+    return (tiles, m.counts.nodes, elapsed.time, elapsed.bytes,
             (get(times, stage, 0.0) for stage in STAGES)...)
 end
 
 function benchmark(budget, repetitions)
     repetitions > 0 || error("Expected a positive number of repetitions")
-    measure(12, prepare(12, 300)..., 300)
-    println(stderr, "Julia $VERSION, prevalidated stack selection only, all_optima=false")
-    println(join(("p", "run", "families", "C", "nodes", "pinned", "forced",
-                  "root_optional", "seconds", "allocated_bytes", string.(STAGES, "_s")...), '\t'))
+    measure(12, prepare(12, 300), 300)
+    println(stderr, "Julia $VERSION, primary stack selection only")
+    println(join(("p", "run", "families", "T", "nodes", "seconds",
+                  "allocated_bytes", string.(STAGES, "_s")...), '\t'))
     for p in (12, 24, 48, 96)
-        cat, parent = prepare(p, 30)
+        cat = prepare(p, 30)
         for run in 1:repetitions
-            row = measure(p, cat, parent, budget)
+            row = measure(p, cat, budget)
             println(join((p, run, length(cat.orbits), row...), '\t'))
             flush(stdout)
         end
     end
 end
 
-length(ARGS) <= 2 || error("Expected [seconds-per-selection] [repetitions]")
-benchmark(parse(Float64, get(ARGS, 1, "10")), parse(Int, get(ARGS, 2, "3")))
+if abspath(PROGRAM_FILE) == @__FILE__
+    length(ARGS) <= 2 || error("Expected [seconds-per-selection] [repetitions]")
+    benchmark(parse(Float64, get(ARGS, 1, "10")), parse(Int, get(ARGS, 2, "3")))
+end

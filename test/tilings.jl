@@ -1,14 +1,14 @@
-@testset "Cubic cap tiling" begin
+@testset "Cubic tiling" begin
     g = make_pcu_graph()
-    result = cap_tiling_search(g)
-    @test result isa CapTilingResult
-    @test result.status == :global_optimum
-    @test result.ties_complete
-    @test only(result.solutions).complex == result.complex
+    result = tiling_search(g)
+    @test result isa TilingResult
+    @test result.status == :unique
+    @test result.complete
+    solution = only(result.solutions)
     @test length(sprint(show, result)) < 100
-    @test result.score == result.upper_bound == (F=3, C=1)
+    @test result.score.T == result.upper_bound == 1
     @test verify_tiling(g, result)
-    witness = result.certificate
+    witness = solution.certificate
     @test length(witness.actions) == length(witness.tile_maps) == 48
     @test length(only(witness.links)) == 8
     @test length(only(witness.lift.tiles)) == 6
@@ -17,7 +17,7 @@
     @test (cube.V, cube.E, cube.F) == (8, 12, 6)
 
     c = natural_tiling(g)
-    @test c == result.complex
+    @test c == solution.complex
     @test c.rank_sizes == Dict(1=>1, 2=>3, 3=>3, 4=>1)
     @test [length(c.incidence[4][r][1]) for r in 1:3] == [8, 12, 6]
     @test all(rs -> length(rs) == 4, values(c.incidence[2][3]))
@@ -30,18 +30,18 @@
 
     large = make_supercell(g, [2, 1, 1])
     moved = random_map(MersenneTwister(82), large)(large)
-    again = cap_tiling_search(moved)
+    again = tiling_search(moved)
     @test abs(det(again.supercell)) == 2
     @test again.score == result.score
     @test verify_tiling(moved, again)
-    @test canonical_key(again.complex) == canonical_key(g)
+    @test canonical_key(only(again.solutions).complex) == canonical_key(g)
 
     # A permutation with multiple cycles at an edge is not a rotation.
     invalid = deepcopy(result)
-    invalid.certificate.successor .= eachindex(witness.successor)
+    only(invalid.solutions).certificate.successor .= eachindex(witness.successor)
     @test !verify_tiling(g, invalid)
-    pop!(invalid.complex.incidence[4][1][1])
-    invalid.certificate.successor .= witness.successor
+    pop!(only(invalid.solutions).complex.incidence[4][1][1])
+    only(invalid.solutions).certificate.successor .= witness.successor
     @test !verify_tiling(g, invalid)
 end
 
@@ -58,46 +58,27 @@ end
     for (name, key, count, objective) in cases
         @testset "$name" begin
             g = PeriodicGraph(key)
-            r = cap_tiling_search(g)
-            @test r.status == :global_optimum
-            @test Tuple(r.score) == objective
+            r = tiling_search(g)
+            @test r.status == :unique
+            @test (length(only(r.solutions).certificate.ids), r.score.T) == objective
             @test length(r.enumeration.rings) == count
             @test verify_tiling(g, r)
-            @test PeriodicGraph(r.complex, 1, 2, AdjacencyMode()) == r.graph
-            @test all(s -> s.V - s.E + s.F == 2, r.certificate.spheres)
+            @test PeriodicGraph(only(r.solutions).complex, 1, 2, AdjacencyMode()) == r.graph
+            @test all(s -> s.V - s.E + s.F == 2, only(r.solutions).certificate.spheres)
         end
     end
 
     # Subdivide each cubic edge. Every midpoint link consists of two
     # vertices with four parallel edges, all of which must be retained.
     g = PeriodicGraph("3 1 2 0 0 0 1 2 1 0 0 1 3 0 0 0 1 3 0 1 0 1 4 0 0 0 1 4 0 0 1")
-    r = cap_tiling_search(g)
-    @test r.score == (F=3, C=1)
+    r = tiling_search(g)
+    @test r.score.T == 1
     @test verify_tiling(g, r)
-    @test length.(r.certificate.links) == [8,4,4,4]
-    @test all(region -> length(region) == 2, r.certificate.links[2])
+    @test length.(only(r.solutions).certificate.links) == [8,4,4,4]
+    @test all(region -> length(region) == 2, only(r.solutions).certificate.links[2])
 end
 
-@testset "Proof boundaries and negative cases" begin
-    g = make_pcu_graph()
-    @test_throws ArgumentError cap_tiling_search(g; max_length=2)
-    @test_throws ArgumentError cap_tiling_search(g; torus_limit=-1)
-    short = cap_tiling_search(g; max_length=3)
-    @test short.status == :infeasible && short.scope == :bounded
-    @test isempty(short.solutions) && isnothing(short.complex) && isnothing(short.score)
-    @test_throws ArgumentError natural_tiling(g; max_length=3)
-    @test cap_tiling_search(g; max_length=4).status == :global_optimum
-    unresolved = cap_tiling_search(g; torus_limit=0)
-    @test unresolved.status == :unresolved
-    @test !unresolved.ties_complete && isempty(unresolved.solutions)
-    @test isnothing(unresolved.complex)
-    @test unresolved.upper_bound == (F=3, C=1)
-    @test_throws ErrorException natural_tiling(g; torus_limit=0)
-    pendant = PeriodicGraph(string(g) * " 1 2 0 0 0")
-    none = cap_tiling_search(pendant)
-    @test none.status == :infeasible && none.scope == :global
-    @test !verify_tiling(pendant, none)
-
+@testset "Lifted side consistency" begin
     lift = PeriodicTopology._lift_sides
     t = SA[1,0,0]
     @test isnothing(lift(Dict(1=>[(1,t)])))
@@ -110,14 +91,14 @@ end
     @test_throws ArgumentError TilingMonitor(timeout=0)
     @test_throws ArgumentError TilingMonitor(timeout=Inf)
     expired = TilingMonitor(timeout=1e-12)
-    @test_throws TilingTimeout cap_tiling_search(g; monitor=expired)
+    @test tiling_search(g; monitor=expired).statistics.timeout_stage == :input
     interrupted = tiling_profile(expired)
     @test interrupted[:input] > 0
     @test tiling_profile(expired) == interrupted
     m = TilingMonitor()
     @test m.counts.rotation_states == 0
-    r = cap_tiling_search(g; monitor=m)
-    @test r.status == :global_optimum
+    r = tiling_search(g; monitor=m)
+    @test r.status == :unique
     states = m.counts.rotation_states
     @test states > 0
     @test m.counts.complete_rotations > 0
@@ -125,7 +106,8 @@ end
     @test m.counts.rotation_states == states
     times = tiling_profile(m)
     @test all(stage -> times[stage] >= 0, (:symmetry, :rings, :orbits, :selection,
-              :rotations, :reconstruction, :torus, :complex, :verification))
+              :rotations, :reconstruction, :torus, :factorization, :realizations,
+              :mean, :variance, :complex, :verification))
     @test tiling_profile(m) == times
-    @test r.complex == natural_tiling(g)
+    @test only(r.solutions).complex == natural_tiling(g)
 end
